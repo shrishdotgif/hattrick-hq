@@ -1,0 +1,76 @@
+import "server-only";
+import { createClient } from "@/lib/supabase/server";
+import { TASK_SELECT, type TaskRow } from "@/lib/queries";
+import type { Asset, AssetVersion, Comment, Profile } from "@/lib/types";
+
+export type AssetWithLatest = Asset & { latest: AssetVersion | null; versions: number };
+
+/** Everything the task / post pages need. RLS decides what the viewer may see. */
+export async function loadTask(id: string) {
+  const supabase = await createClient();
+  const { data: task } = await supabase.from("tasks").select(TASK_SELECT).eq("id", id).maybeSingle();
+  if (!task) return null;
+  const t = task as unknown as TaskRow;
+
+  const [{ data: comments }, { data: assets }, { data: captions }, { data: members }] = await Promise.all([
+    supabase.from("comments").select("*").eq("task_id", id).order("created_at"),
+    supabase.from("assets").select("*, asset_versions(*)").eq("task_id", id).order("created_at"),
+    supabase.from("caption_versions").select("*").eq("task_id", id).order("created_at", { ascending: false }).limit(20),
+    supabase
+      .from("client_members")
+      .select("profile:profiles(id,full_name,email,avatar_url,kind,job_role,app_role)")
+      .eq("client_id", t.client_id),
+  ]);
+
+  const assetList: AssetWithLatest[] = (assets ?? []).map((a) => {
+    const versions = ((a.asset_versions ?? []) as AssetVersion[]).sort((x, y) => y.version - x.version);
+    const { asset_versions: _v, ...rest } = a;
+    void _v;
+    return { ...(rest as Asset), latest: versions[0] ?? null, versions: versions.length };
+  });
+
+  const versionToAsset = new Map<string, string>();
+  for (const a of assets ?? []) for (const v of (a.asset_versions ?? []) as AssetVersion[]) versionToAsset.set(v.id, a.id);
+  const allComments = (comments ?? []) as Comment[];
+  const commentCounts: Record<string, number> = {};
+  for (const c of allComments) {
+    if (!c.asset_version_id || c.parent_id) continue;
+    const aid = versionToAsset.get(c.asset_version_id);
+    if (aid) commentCounts[aid] = (commentCounts[aid] ?? 0) + 1;
+  }
+
+  const clientPeople = (members ?? []).map((m) => m.profile as unknown as Profile).filter(Boolean);
+  return {
+    task: t,
+    comments: allComments.filter((c) => !c.asset_version_id),
+    allComments,
+    assets: assetList,
+    commentCounts,
+    captions: (captions ?? []) as { id: string; body: string; created_at: string; created_by: string | null }[],
+    clientPeople,
+  };
+}
+
+/** People who can be @mentioned / shown as authors on a task: the team plus this client's people. */
+export function mergePeople(team: Profile[], clientPeople: Profile[]) {
+  const map = new Map<string, Profile>();
+  for (const p of [...team, ...clientPeople]) map.set(p.id, p);
+  return [...map.values()];
+}
+
+export async function loadAsset(assetId: string, versionId?: string) {
+  const supabase = await createClient();
+  const { data: asset } = await supabase.from("assets").select("*, asset_versions(*)").eq("id", assetId).maybeSingle();
+  if (!asset) return null;
+  const versions = ((asset.asset_versions ?? []) as AssetVersion[]).sort((a, b) => b.version - a.version);
+  if (!versions.length) return null;
+  const version = versions.find((v) => v.id === versionId) ?? versions[0];
+  const { data: comments } = await supabase
+    .from("comments")
+    .select("*")
+    .in("asset_version_id", versions.map((v) => v.id))
+    .order("created_at");
+  const { asset_versions: _v, ...rest } = asset;
+  void _v;
+  return { asset: rest as Asset, versions, version, comments: (comments ?? []) as Comment[] };
+}

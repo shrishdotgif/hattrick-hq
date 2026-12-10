@@ -1,0 +1,583 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { deleteAsset, renameAsset, setAssetStatus } from "@/app/actions/assets";
+import type { Asset, AssetVersion, Comment, Profile, Stroke } from "@/lib/types";
+import { fmtTimecode } from "@/lib/dates";
+import { CommentItem, Composer } from "./comment-thread";
+import { AssetStatusChip } from "./asset-grid";
+import { AssetUploader } from "./asset-uploader";
+
+type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role" | "kind">;
+type Point = { x: number; y: number };
+
+const PEN_COLORS = ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#ffffff"];
+
+export function AssetReview({
+  asset,
+  versions,
+  version,
+  comments,
+  people,
+  me,
+  taskId,
+  taskTitle,
+  backHref,
+  isTeam,
+}: {
+  asset: Asset;
+  versions: AssetVersion[];
+  version: AssetVersion;
+  comments: Comment[];
+  people: Person[];
+  me: Pick<Profile, "id" | "kind">;
+  taskId: string;
+  taskTitle: string;
+  backHref: string;
+  isTeam: boolean;
+}) {
+  const router = useRouter();
+  const isVideo = asset.kind === "video";
+  const fps = Number(version.fps) || 30;
+  const src = `/api/media/${version.id}`;
+
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  const [tab, setTab] = useState<"internal" | "client">(isTeam ? "internal" : "client");
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [rate, setRate] = useState(1);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [pin, setPin] = useState<Point | null>(null);
+  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [drawMode, setDrawMode] = useState(false);
+  const [pen, setPen] = useState(PEN_COLORS[0]);
+  const [attachFrame, setAttachFrame] = useState(true);
+  const [showResolved, setShowResolved] = useState(false);
+  const drawing = useRef<Stroke | null>(null);
+
+  const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
+  const frame = Math.floor(time * fps + 1e-3);
+
+  const versionComments = comments.filter((c) => c.asset_version_id === version.id);
+  const tabComments = versionComments.filter((c) => c.visibility === tab);
+  const roots = tabComments
+    .filter((c) => !c.parent_id && (showResolved || !c.resolved))
+    .sort((a, b) => (a.timecode ?? -1) - (b.timecode ?? -1) || a.created_at.localeCompare(b.created_at));
+  const replies = (id: string) => tabComments.filter((c) => c.parent_id === id);
+  const active = versionComments.find((c) => c.id === activeId) ?? null;
+  const mentionable = people.filter((p) => p.id !== me.id && (tab === "client" || p.kind === "team"));
+  const otherVersionCount = comments.filter((c) => c.asset_version_id !== version.id && !c.parent_id).length;
+
+  // ---- video time tracking (frame accurate where the browser supports it) ----
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    let handle = 0;
+    let raf = 0;
+    const tick = () => setTime(v.currentTime);
+    type RVFC = HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number;
+      cancelVideoFrameCallback?: (h: number) => void;
+    };
+    const vv = v as RVFC;
+    if (vv.requestVideoFrameCallback) {
+      const loop = (_: number, meta: { mediaTime: number }) => {
+        setTime(meta.mediaTime);
+        handle = vv.requestVideoFrameCallback!(loop);
+      };
+      handle = vv.requestVideoFrameCallback(loop);
+    } else {
+      const loop = () => {
+        tick();
+        raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+    }
+    v.addEventListener("seeked", tick);
+    return () => {
+      if (vv.cancelVideoFrameCallback && handle) vv.cancelVideoFrameCallback(handle);
+      cancelAnimationFrame(raf);
+      v.removeEventListener("seeked", tick);
+    };
+  }, [version.id]);
+
+  // While a seek is in flight, currentTime can lag; remember where we are heading.
+  const targetFrame = useRef(0);
+  const currentFrame = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return 0;
+    return v.seeking ? targetFrame.current : Math.floor(v.currentTime * fps + 1e-3);
+  }, [fps]);
+
+  const seekFrame = useCallback(
+    (f: number) => {
+      const v = videoRef.current;
+      if (!v || !Number.isFinite(v.duration)) return;
+      v.pause();
+      const max = Math.max(0, Math.floor((v.duration || 0) * fps) - 1);
+      const target = Math.min(Math.max(0, f), max);
+      targetFrame.current = target;
+      v.currentTime = (target + 0.5) / fps; // land in the middle of the frame
+    },
+    [fps],
+  );
+
+  function clearDraft() {
+    setPin(null);
+    setStrokes([]);
+    setDrawMode(false);
+  }
+
+  // keyboard: space play/pause, arrows step a frame (shift = 1 second)
+  useEffect(() => {
+    if (!isVideo) return;
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement;
+      if (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.tagName === "SELECT") return;
+      const v = videoRef.current;
+      // Next keeps recently visited pages mounted but hidden; only react when this player is on screen.
+      if (!v || !v.checkVisibility()) return;
+      if (e.key === " ") {
+        e.preventDefault();
+        if (v.paused) {
+          clearDraft();
+          setActiveId(null);
+          v.play();
+        } else v.pause();
+      } else if (e.key === "ArrowRight" || e.key === ".") {
+        e.preventDefault();
+        seekFrame(currentFrame() + (e.shiftKey ? Math.round(fps) : 1));
+      } else if (e.key === "ArrowLeft" || e.key === ",") {
+        e.preventDefault();
+        seekFrame(currentFrame() - (e.shiftKey ? Math.round(fps) : 1));
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+     
+  }, [isVideo, fps, seekFrame, currentFrame]);
+
+  // ---- canvas rendering of strokes (draft or active comment) ----
+  const activeDrawing = active?.drawing;
+  const shownPin = pin ?? (active && active.pos_x != null ? { x: Number(active.pos_x), y: Number(active.pos_y) } : null);
+
+  useEffect(() => {
+    const c = canvasRef.current;
+    const stage = stageRef.current;
+    if (!c || !stage) return;
+    const shownStrokes = strokes.length || drawMode ? strokes : (activeDrawing ?? []);
+    const draw = () => {
+      const r = stage.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      c.width = r.width * dpr;
+      c.height = r.height * dpr;
+      const ctx = c.getContext("2d")!;
+      ctx.scale(dpr, dpr);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 3;
+      for (const s of shownStrokes) {
+        ctx.strokeStyle = s.color;
+        ctx.beginPath();
+        s.points.forEach(([x, y], i) => (i ? ctx.lineTo(x * r.width, y * r.height) : ctx.moveTo(x * r.width, y * r.height)));
+        ctx.stroke();
+      }
+    };
+    draw();
+    const ro = new ResizeObserver(draw);
+    ro.observe(stage);
+    return () => ro.disconnect();
+  }, [strokes, drawMode, activeDrawing]);
+
+  function rel(e: React.PointerEvent): [number, number] {
+    const r = stageRef.current!.getBoundingClientRect();
+    return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
+  }
+
+  function onPointerDown(e: React.PointerEvent) {
+    videoRef.current?.pause();
+    setActiveId(null);
+    if (drawMode) {
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      drawing.current = { color: pen, points: [rel(e)] };
+      setStrokes((s) => [...s, drawing.current!]);
+    } else {
+      const [x, y] = rel(e);
+      setPin({ x, y });
+    }
+  }
+  function onPointerMove(e: React.PointerEvent) {
+    if (!drawMode || !drawing.current) return;
+    drawing.current.points.push(rel(e));
+    setStrokes((s) => [...s.slice(0, -1), { ...drawing.current! }]);
+  }
+  function onPointerUp() {
+    drawing.current = null;
+  }
+
+  function focusComment(c: Comment) {
+    clearDraft();
+    setActiveId(c.id);
+    if (isVideo && c.timecode != null) {
+      const f = c.frame ?? Math.floor(Number(c.timecode) * fps);
+      seekFrame(f);
+    }
+  }
+
+  const getAnnotation = () => {
+    const out: Partial<{ timecode: number; frame: number; pos_x: number; pos_y: number; drawing: Stroke[] }> = {};
+    if (isVideo && attachFrame) {
+      out.timecode = Math.round(time * 1000) / 1000;
+      out.frame = frame;
+    }
+    if (pin) {
+      out.pos_x = pin.x;
+      out.pos_y = pin.y;
+    }
+    if (strokes.length) out.drawing = strokes;
+    return out;
+  };
+
+  const markers = versionComments.filter((c) => !c.parent_id && c.timecode != null && c.visibility === tab);
+
+  return (
+    <div className="flex h-[calc(100vh-4rem)] flex-col gap-3 lg:flex-row">
+      {/* Viewer */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <Link href={backHref} className="btn-ghost">
+            ← {taskTitle}
+          </Link>
+          <AssetTitle asset={asset} editable={isTeam} />
+          <AssetStatusChip status={asset.status} />
+          <select
+            value={version.id}
+            onChange={(e) => router.replace(`?v=${e.target.value}`)}
+            className="input !w-auto !py-1 text-xs"
+            title="Version"
+          >
+            {versions.map((v) => (
+              <option key={v.id} value={v.id}>
+                v{v.version}
+                {v.id === versions[0].id ? " (latest)" : ""}
+              </option>
+            ))}
+          </select>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <StatusButtons asset={asset} isTeam={isTeam} />
+            {isTeam && <AssetUploader taskId={taskId} assetId={asset.id} label="Upload new version" compact />}
+            {isTeam && <DeleteAsset assetId={asset.id} backHref={backHref} />}
+          </div>
+        </div>
+
+        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-zinc-950 p-3">
+          <div ref={stageRef} className="relative inline-block max-h-full max-w-full leading-[0]">
+            {isVideo ? (
+              <video
+                ref={videoRef}
+                key={version.id}
+                src={src}
+                className="block max-h-[calc(100vh-14rem)] max-w-full"
+                playsInline
+                preload="auto"
+                onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+              />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={version.id} src={src} alt={asset.title} className="block max-h-[calc(100vh-10rem)] max-w-full select-none" draggable={false} />
+            )}
+            <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+            <div
+              className={`absolute inset-0 ${drawMode ? "cursor-crosshair" : "cursor-copy"}`}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              title={drawMode ? "Draw on the frame" : "Click to pin a comment here"}
+            />
+            {/* pins of all visible comments (images, or the current frame of a video) */}
+            {roots
+              .filter((c) => c.pos_x != null && c.id !== activeId && (!isVideo || c.frame === frame))
+              .map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => focusComment(c)}
+                  className="absolute z-10 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-indigo-600 text-[10px] font-bold leading-none text-white shadow"
+                  style={{ left: `${Number(c.pos_x) * 100}%`, top: `${Number(c.pos_y) * 100}%` }}
+                >
+                  {roots.indexOf(c) + 1}
+                </button>
+              ))}
+            {shownPin && (
+              <span
+                className="pointer-events-none absolute z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-red-500 shadow-lg ring-4 ring-red-500/30"
+                style={{ left: `${shownPin.x * 100}%`, top: `${shownPin.y * 100}%` }}
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Video controls */}
+        {isVideo && (
+          <div className="mt-2 space-y-2">
+            <div
+              className="relative h-8 cursor-pointer rounded-md bg-zinc-200"
+              onPointerDown={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                const ratio = (e.clientX - r.left) / r.width;
+                setActiveId(null);
+                seekFrame(Math.floor(ratio * duration * fps));
+              }}
+            >
+              <div className="absolute inset-y-0 left-0 rounded-md bg-zinc-400/60" style={{ width: duration ? `${(time / duration) * 100}%` : 0 }} />
+              <div className="absolute inset-y-0 w-0.5 bg-zinc-900" style={{ left: duration ? `${(time / duration) * 100}%` : 0 }} />
+              {markers.map((c) => (
+                <button
+                  key={c.id}
+                  title={`${fmtTimecode(Number(c.timecode), fps)} · ${byId.get(c.author_id)?.full_name ?? ""}`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    focusComment(c);
+                  }}
+                  className={`absolute top-1/2 h-4 w-2 -translate-x-1/2 -translate-y-1/2 rounded-sm ${
+                    c.resolved ? "bg-zinc-400" : c.id === activeId ? "bg-red-500" : "bg-indigo-600"
+                  }`}
+                  style={{ left: duration ? `${(Number(c.timecode) / duration) * 100}%` : 0 }}
+                />
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <button className="btn-secondary !px-2" onClick={() => seekFrame(currentFrame() - 1)} title="Previous frame (←)">
+                ◀︎❙
+              </button>
+              <button
+                className="btn !w-20 justify-center"
+                onClick={() => {
+                  const v = videoRef.current!;
+                  if (v.paused) {
+                    clearDraft();
+                    setActiveId(null);
+                    v.play();
+                  } else v.pause();
+                }}
+              >
+                {playing ? "Pause" : "Play"}
+              </button>
+              <button className="btn-secondary !px-2" onClick={() => seekFrame(currentFrame() + 1)} title="Next frame (→)">
+                ❙▶︎
+              </button>
+              <span className="font-mono text-xs tabular-nums text-zinc-700">
+                {fmtTimecode(time, fps)} / {fmtTimecode(duration, fps)} · frame {frame}
+              </span>
+              <select
+                value={rate}
+                onChange={(e) => {
+                  const r = Number(e.target.value);
+                  setRate(r);
+                  if (videoRef.current) videoRef.current.playbackRate = r;
+                }}
+                className="input !w-auto !py-1 text-xs"
+              >
+                {[0.25, 0.5, 1, 1.5, 2].map((r) => (
+                  <option key={r} value={r}>
+                    {r}×
+                  </option>
+                ))}
+              </select>
+              <span className="hidden text-xs text-zinc-400 xl:inline">Space = play/pause · ← → = 1 frame · Shift = 1 sec</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Comments sidebar */}
+      <aside className="flex w-full shrink-0 flex-col rounded-xl border border-zinc-200 bg-white lg:w-96">
+        {isTeam && (
+          <div className="m-3 mb-0 flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
+            {(["internal", "client"] as const).map((v) => (
+              <button
+                key={v}
+                onClick={() => {
+                  setTab(v);
+                  setActiveId(null);
+                }}
+                className={`flex-1 rounded-md px-3 py-1.5 font-medium ${tab === v ? "bg-white shadow-sm" : "text-zinc-500"}`}
+              >
+                {v === "internal" ? "Internal" : "Client board"}
+                <span className="ml-1 text-xs text-zinc-400">
+                  {versionComments.filter((c) => c.visibility === v && !c.parent_id).length}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex items-center justify-between px-4 pt-3 text-xs text-zinc-500">
+          <span>
+            Feedback on v{version.version}
+            {otherVersionCount > 0 && ` · ${otherVersionCount} on other versions`}
+          </span>
+          <label className="flex items-center gap-1">
+            <input type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.target.checked)} /> Show resolved
+          </label>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          {roots.length === 0 && (
+            <p className="p-2 text-sm text-zinc-400">
+              No feedback yet. {isVideo ? "Pause on a frame, " : ""}click the {isVideo ? "frame" : "image"} to pin a point or draw on it, then
+              write your comment below.
+            </p>
+          )}
+          {roots.map((c, i) => (
+            <div key={c.id}>
+              <CommentItem
+                c={c}
+                author={byId.get(c.author_id)}
+                me={me}
+                active={c.id === activeId}
+                onClick={() => focusComment(c)}
+                extra={
+                  <>
+                    <span className="grid h-4 min-w-4 place-items-center rounded-full bg-zinc-200 px-1 text-[10px] font-semibold">{i + 1}</span>
+                    {c.timecode != null && (
+                      <span className="rounded bg-indigo-50 px-1 font-mono text-[10px] text-indigo-700">
+                        {fmtTimecode(Number(c.timecode), fps)} · f{c.frame}
+                      </span>
+                    )}
+                    {c.drawing && <span title="Has a drawing">✏️</span>}
+                  </>
+                }
+              />
+              <div className="ml-9 mt-1 space-y-1 border-l border-zinc-100 pl-3">
+                {replies(c.id).map((r) => (
+                  <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} />
+                ))}
+                <Composer taskId={taskId} visibility={tab} people={mentionable} parentId={c.id} assetVersionId={version.id} compact />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="space-y-2 border-t border-zinc-200 p-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {isVideo && (
+              <label className="flex items-center gap-1 rounded bg-zinc-100 px-2 py-1">
+                <input type="checkbox" checked={attachFrame} onChange={(e) => setAttachFrame(e.target.checked)} />
+                At {fmtTimecode(time, fps)} (frame {frame})
+              </label>
+            )}
+            <button
+              onClick={() => {
+                setDrawMode((d) => !d);
+                setActiveId(null);
+                videoRef.current?.pause();
+              }}
+              className={`rounded px-2 py-1 ${drawMode ? "bg-zinc-900 text-white" : "bg-zinc-100"}`}
+            >
+              ✏️ Draw
+            </button>
+            {drawMode &&
+              PEN_COLORS.map((c) => (
+                <button
+                  key={c}
+                  onClick={() => setPen(c)}
+                  className={`h-5 w-5 rounded-full border ${pen === c ? "ring-2 ring-zinc-900 ring-offset-1" : "border-zinc-300"}`}
+                  style={{ background: c }}
+                  aria-label={`Pen colour ${c}`}
+                />
+              ))}
+            {(pin || strokes.length > 0) && (
+              <button onClick={clearDraft} className="text-zinc-500 underline">
+                Clear {pin ? "pin" : ""}
+                {pin && strokes.length ? " & " : ""}
+                {strokes.length ? "drawing" : ""}
+              </button>
+            )}
+          </div>
+          <Composer
+            taskId={taskId}
+            visibility={tab}
+            people={mentionable}
+            assetVersionId={version.id}
+            getAnnotation={getAnnotation}
+            onPosted={clearDraft}
+            placeholder={tab === "client" && isTeam ? "Reply on the client board…" : "Leave feedback… use @ to mention"}
+          />
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function AssetTitle({ asset, editable }: { asset: Asset; editable: boolean }) {
+  const [title, setTitle] = useState(asset.title);
+  const [, start] = useTransition();
+  if (!editable) return <h1 className="font-semibold">{asset.title}</h1>;
+  return (
+    <input
+      value={title}
+      onChange={(e) => setTitle(e.target.value)}
+      onBlur={() => title.trim() && title !== asset.title && start(async () => void (await renameAsset(asset.id, title.trim())))}
+      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+      className="rounded border border-transparent bg-transparent px-1 font-semibold outline-none hover:border-zinc-200 focus:border-zinc-300"
+    />
+  );
+}
+
+function StatusButtons({ asset, isTeam }: { asset: Asset; isTeam: boolean }) {
+  const [pending, start] = useTransition();
+  const set = (s: "in_review" | "changes_requested" | "approved") =>
+    start(async () => {
+      const r = await setAssetStatus(asset.id, s);
+      if (r && "error" in r && r.error) alert(r.error);
+    });
+  return (
+    <div className="flex gap-1">
+      {isTeam && asset.status !== "in_review" && (
+        <button disabled={pending} onClick={() => set("in_review")} className="btn-secondary !py-1.5 text-xs">
+          Back to review
+        </button>
+      )}
+      {asset.status !== "changes_requested" && (
+        <button disabled={pending} onClick={() => set("changes_requested")} className="btn-danger !py-1.5 text-xs">
+          Request changes
+        </button>
+      )}
+      {asset.status !== "approved" && (
+        <button
+          disabled={pending}
+          onClick={() => set("approved")}
+          className="inline-flex items-center rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+        >
+          ✓ Approve
+        </button>
+      )}
+    </div>
+  );
+}
+
+function DeleteAsset({ assetId, backHref }: { assetId: string; backHref: string }) {
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  return (
+    <button
+      disabled={pending}
+      className="btn-ghost text-xs text-red-600"
+      onClick={() => {
+        if (!confirm("Delete this asset, all its versions and comments?")) return;
+        start(async () => {
+          const r = await deleteAsset(assetId);
+          if (r && "error" in r && r.error) alert(r.error);
+          else router.push(backHref);
+        });
+      }}
+    >
+      Delete
+    </button>
+  );
+}

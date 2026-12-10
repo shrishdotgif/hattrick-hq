@@ -1,0 +1,78 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { requireTeam, getMyClients, displayName } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { NavLink } from "@/components/nav-link";
+import { Avatar, ClientDot } from "@/components/badges";
+import { signOut } from "@/app/actions/misc";
+
+export default async function TeamLayout({ children }: LayoutProps<"/">) {
+  const me = await requireTeam();
+  const clients = await getMyClients();
+  const supabase = await createClient();
+  const { count: unread } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", me.id)
+    .is("read_at", null);
+
+  return (
+    <div className="flex min-h-screen">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex">
+        <div className="px-4 py-4 text-lg font-bold tracking-tight">Hattrick HQ</div>
+        <Suspense>
+          <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
+            <NavLink href="/" exact>Home</NavLink>
+            <NavLink href="/tasks?assignee=me">My tasks</NavLink>
+            <NavLink href="/tasks">All tasks</NavLink>
+            <NavLink href="/calendar">Calendar</NavLink>
+            <NavLink href="/notifications">
+              Notifications
+              {!!unread && <span className="ml-auto rounded-full bg-red-500 px-1.5 text-xs font-semibold text-white">{unread}</span>}
+            </NavLink>
+            {me.app_role === "admin" && <NavLink href="/admin">Team & clients</NavLink>}
+            <div className="px-2.5 pb-1 pt-5 text-xs font-medium uppercase tracking-wide text-zinc-400">Clients</div>
+            {clients.length === 0 && <p className="px-2.5 text-xs text-zinc-400">No clients assigned yet.</p>}
+            {clients.map((c) => (
+              <NavLink key={c.id} href={`/clients/${c.id}`}>
+                <ClientDot color={c.color} />
+                <span className="truncate">{c.name}</span>
+              </NavLink>
+            ))}
+          </nav>
+        </Suspense>
+        <div className="flex items-center gap-2 border-t border-zinc-200 p-3">
+          <Avatar profile={me} size={28} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">{displayName(me)}</div>
+            <div className="truncate text-xs text-zinc-500">{me.job_role ?? me.app_role}</div>
+          </div>
+          <form action={signOut}>
+            <button className="btn-ghost !px-1.5 text-xs" title="Sign out">
+              Sign out
+            </button>
+          </form>
+        </div>
+      </aside>
+      <div className="min-w-0 flex-1">
+        <MobileNav unread={unread ?? 0} isAdmin={me.app_role === "admin"} />
+        <main className="mx-auto max-w-7xl p-4 md:p-8">{children}</main>
+      </div>
+    </div>
+  );
+}
+
+function MobileNav({ unread, isAdmin }: { unread: number; isAdmin: boolean }) {
+  const link = "px-2 py-1 text-sm text-zinc-700";
+  return (
+    <div className="flex items-center gap-1 overflow-x-auto border-b border-zinc-200 bg-white px-3 py-2 md:hidden">
+      <span className="mr-2 font-bold">HQ</span>
+      <Link className={link} href="/">Home</Link>
+      <Link className={link} href="/tasks?assignee=me">Mine</Link>
+      <Link className={link} href="/tasks">Tasks</Link>
+      <Link className={link} href="/calendar">Calendar</Link>
+      <Link className={link} href="/notifications">Inbox{unread ? ` (${unread})` : ""}</Link>
+      {isAdmin && <Link className={link} href="/admin">Admin</Link>}
+    </div>
+  );
+}

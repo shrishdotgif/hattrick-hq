@@ -1,36 +1,100 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hattrick HQ
 
-## Getting Started
+Hattrick's task manager, content calendar and creative-review tool.
 
-First, run the development server:
+- **Tasks**: assignee, role, priority, status, deadline, delivery date, publish date, platform, content type, brief and caption (with caption history).
+- **Views**: My tasks, All tasks with filters (client, assignee, role, priority, status, deadline), a home dashboard, a calendar for each client, and a combined calendar across clients. You can toggle the calendars between publish, delivery and deadline dates, and drag a task to another day to reschedule it.
+- **Comments**: each task has internal comments and a separate **client board**, both with `@mentions`. Mentions create in-app notifications and send an email.
+- **Asset review**: upload images and videos with versions (v1, v2…). You can pin comments to a spot, draw on an image or frame, and leave **frame-accurate video comments** (step with ← →, timeline markers, jump to a comment's frame). Each asset can be approved or have changes requested.
+- **Client portal**: clients sign in with an email link. They see only posts marked *Send to client*, with the creative, caption and publish date, plus the client board. They can approve a post or request changes.
+- **Access control**: enforced in the database with Postgres row-level security. People only see the clients they're assigned to, and admins see everything. Clients never see internal comments, internal tasks or other clients' work. Only invited emails can sign in.
+
+Stack: Next.js 16 (App Router), Supabase (Postgres, Auth, RLS), Cloudflare R2 for files, and Resend for email (optional). It's hosted on Vercel.
+
+---
+
+## Deploying to your domain (about 45 minutes, one-time)
+
+You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) and **Resend**, plus access to Hattrick's DNS.
+
+### 1. Supabase (database and login)
+
+1. Create a project at [supabase.com](https://supabase.com). Pick the region closest to the team (for India, choose **Mumbai**).
+2. Open **SQL Editor**, paste the contents of [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) and click **Run**.
+3. In the SQL editor, invite yourself as the first admin:
+   ```sql
+   insert into public.invites (email, app_role) values ('you@hattrick.in', 'admin');
+   ```
+4. **Authentication → URL Configuration**
+   - Site URL: `https://hq.yourdomain.com`
+   - Redirect URLs: `https://hq.yourdomain.com/**`
+5. **Authentication → Sign In / Providers → Google**: turn it on.
+   - In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), go to **Create credentials → OAuth client ID → Web application**.
+   - Authorised redirect URI: the *Callback URL* that Supabase shows on the Google provider screen (`https://YOUR-PROJECT.supabase.co/auth/v1/callback`).
+   - Paste the Client ID and Client Secret back into Supabase.
+   - On Google's OAuth consent screen, choose **Internal** if Hattrick uses Google Workspace. Only your domain's accounts can then use Google sign-in.
+6. **Authentication → Emails → SMTP Settings**: turn on custom SMTP so client sign-in links actually get delivered. Supabase's built-in mailer is only for testing. With Resend, use host `smtp.resend.com`, port `465`, username `resend`, and your Resend API key as the password.
+7. From **Project Settings → API**, copy the Project URL and the anon/publishable key.
+
+### 2. Cloudflare R2 (images and videos)
+
+1. In the Cloudflare dashboard, go to **R2 → Create bucket**, for example `hattrick-assets`, and keep it private.
+2. Under **R2 → Manage API tokens → Create token**, choose *Object Read & Write* scoped to that bucket. Copy the Access Key ID, Secret Access Key and the S3 endpoint (`https://<account-id>.r2.cloudflarestorage.com`).
+3. Open the bucket, go to **Settings → CORS policy** and add:
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://hq.yourdomain.com"],
+       "AllowedMethods": ["GET", "PUT", "HEAD"],
+       "AllowedHeaders": ["*"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+Files upload straight from the browser to R2, so large videos don't pass through the server. They're served through short-lived signed links, and only to people who can see the task.
+
+### 3. Resend (emails for @mentions and invites)
+
+1. Add and verify your domain in [Resend](https://resend.com). This adds a few DNS records.
+2. Create an API key. The same key is used for Supabase SMTP (step 1.6) and for the app.
+
+### 4. Vercel (hosting)
+
+1. At [vercel.com/new](https://vercel.com/new), import this GitHub repo.
+2. Add the environment variables from [`.env.example`](.env.example) with your real values.
+3. Click Deploy.
+4. Go to **Settings → Domains**, add `hq.yourdomain.com` and create the CNAME record that Vercel shows at your DNS provider.
+
+### 5. First sign-in
+
+1. Open `https://hq.yourdomain.com` and choose **Team sign in with Google** using the email you invited in step 1.3.
+2. Go to **Team & clients** and:
+   - add your clients,
+   - invite team members (Google sign-in) and pick which clients each one works on,
+   - invite client contacts (email-link sign-in) and pick their company.
+3. Mark a task **Send to client** to make it appear in that client's portal.
+
+---
+
+## Roles and access
+
+| Who | Sees | Can do |
+| --- | --- | --- |
+| **Admin** | All clients | Everything, including managing people, clients and invites |
+| **Manager** | Assigned clients | Create, edit and delete tasks; upload; comment |
+| **Member** | Assigned clients | Create and edit tasks, upload, comment (can delete only their own tasks) |
+| **Client** | Posts marked *Send to client* for their company | View the calendar, creative and caption; comment on the client board; approve or request changes |
+
+The "Role" field (Designer, Copywriter, …) is a job role used for filtering. It doesn't affect access.
+
+## Local development
 
 ```bash
+npm install
+npx supabase start          # local Postgres, Auth and email inbox (needs Docker)
+cp .env.example .env.local  # fill in the values printed by `supabase start`
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The local stack can also act as file storage. Create a bucket named `assets`, then set `S3_ENDPOINT=http://127.0.0.1:54321/storage/v1/s3`, `S3_FORCE_PATH_STYLE=true` and the S3 keys printed by `supabase start`. Local sign-in emails show up at http://127.0.0.1:54324.
