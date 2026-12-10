@@ -5,7 +5,7 @@ export async function sendEmail(to: string[], subject: string, html: string) {
   const key = process.env.RESEND_API_KEY;
   if (!key || to.length === 0) return;
   try {
-    await fetch("https://api.resend.com/emails", {
+    await fetch(process.env.RESEND_API_URL || "https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({

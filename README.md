@@ -3,8 +3,9 @@
 Hattrick's task manager, content calendar and creative-review tool.
 
 - **Tasks**: assignee, role, priority, status, deadline, delivery date, publish date, platform, content type, brief and caption (with caption history).
+- **Task pop-up**: clicking a task in any list or calendar opens it over the page, like an Airtable expanded record. Press Esc or the back button to close it. Its link still opens as a full page.
 - **Views**: My tasks, All tasks with filters (client, assignee, role, priority, status, deadline), a home dashboard, a calendar for each client, and a combined calendar across clients. You can toggle the calendars between publish, delivery and deadline dates, and drag a task to another day to reschedule it.
-- **Comments**: each task has internal comments and a separate **client board**, both with `@mentions`. Mentions create in-app notifications and send an email.
+- **Comments**: each task has internal comments and a separate **client board**, both with `@mentions`. Mentions create in-app notifications and send an email. People also get an email when a task is assigned to them.
 - **Asset review**: upload images and videos with versions (v1, v2…). You can pin comments to a spot, draw on an image or frame, and leave **frame-accurate video comments** (step with ← →, timeline markers, jump to a comment's frame). Each asset can be approved or have changes requested.
 - **Client portal**: clients sign in with an email link. They see only posts marked *Send to client*, with the creative, caption and publish date, plus the client board. They can approve a post or request changes.
 - **Access control**: enforced in the database with Postgres row-level security. People only see the clients they're assigned to, and admins see everything. Clients never see internal comments, internal tasks or other clients' work. Only invited emails can sign in.

@@ -6,7 +6,7 @@ import { NavLink } from "@/components/nav-link";
 import { Avatar, ClientDot } from "@/components/badges";
 import { signOut } from "@/app/actions/misc";
 
-export default async function TeamLayout({ children }: LayoutProps<"/">) {
+export default async function TeamLayout({ children, modal }: LayoutProps<"/">) {
   const me = await requireTeam();
   const clients = await getMyClients();
   const supabase = await createClient();
@@ -57,6 +57,7 @@ export default async function TeamLayout({ children }: LayoutProps<"/">) {
       <div className="min-w-0 flex-1">
         <MobileNav unread={unread ?? 0} isAdmin={me.app_role === "admin"} />
         <main className="mx-auto max-w-7xl p-4 md:p-8">{children}</main>
+        {modal}
       </div>
     </div>
   );
