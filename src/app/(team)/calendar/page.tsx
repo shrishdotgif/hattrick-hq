@@ -19,19 +19,21 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
     getTeam(),
   ]);
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="page-title">Combined calendar</h1>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="page-title">Calendar</h1>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            {clients.map((c) => (
+              <span key={c.id} className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600">
+                <ClientDot color={c.color} /> {c.name}
+              </span>
+            ))}
+          </div>
+        </div>
         <Suspense>
           <CalendarFilters clients={clients} team={team} />
         </Suspense>
-      </div>
-      <div className="flex flex-wrap gap-3">
-        {clients.map((c) => (
-          <span key={c.id} className="inline-flex items-center gap-1.5 text-xs text-zinc-600">
-            <ClientDot color={c.color} /> {c.name}
-          </span>
-        ))}
       </div>
       <Suspense>
         <Calendar

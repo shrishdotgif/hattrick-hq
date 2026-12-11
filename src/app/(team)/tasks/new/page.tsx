@@ -7,8 +7,11 @@ export default async function NewTaskPage({ searchParams }: PageProps<"/tasks/ne
   const [clients, team] = await Promise.all([getMyClients(), getTeam()]);
   return (
     <div className="mx-auto max-w-2xl">
-      <h1 className="page-title mb-5">New task</h1>
-      <div className="card p-6">
+      <div className="mb-5">
+          <h1 className="page-title">New task</h1>
+          <p className="page-subtitle">Fill in what you know now. You can change any of it later.</p>
+        </div>
+      <div className="card p-5">
         <TaskForm clients={clients} team={team} defaultClientId={typeof client === "string" ? client : undefined} />
       </div>
     </div>

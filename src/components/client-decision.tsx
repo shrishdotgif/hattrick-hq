@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
+import { Check, RotateCcw } from "lucide-react";
 import { clientDecideTask } from "@/app/actions/tasks";
 
 export function ClientDecision({ taskId, status }: { taskId: string; status: string }) {
@@ -12,19 +13,19 @@ export function ClientDecision({ taskId, status }: { taskId: string; status: str
     });
   if (["scheduled", "published"].includes(status)) return null;
   return (
-    <div className="flex gap-2">
+    <div className="flex w-full gap-2 sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
       {status !== "changes_requested" && (
         <button disabled={pending} onClick={() => decide("changes_requested")} className="btn-danger">
-          Request changes
+          <RotateCcw className="h-4 w-4" /> Request changes
         </button>
       )}
       {status !== "approved" && (
         <button
           disabled={pending}
           onClick={() => decide("approved")}
-          className="inline-flex items-center rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          className="btn-success"
         >
-          ✓ Approve post
+          <Check className="h-4 w-4" /> Approve post
         </button>
       )}
     </div>

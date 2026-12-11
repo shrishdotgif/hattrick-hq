@@ -35,7 +35,7 @@ export function LoginForm() {
       <button
         onClick={google}
         disabled={busy}
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
+        className="btn-secondary w-full !py-2.5"
       >
         <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden>
           <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
@@ -46,12 +46,12 @@ export function LoginForm() {
         Team sign in with Google
       </button>
 
-      <div className="flex items-center gap-3 text-xs text-zinc-400">
-        <div className="h-px flex-1 bg-zinc-200" /> Clients <div className="h-px flex-1 bg-zinc-200" />
+      <div className="flex items-center gap-3 text-xs font-medium text-zinc-400">
+        <div className="h-px flex-1 bg-zinc-200" /> Clients sign in with email <div className="h-px flex-1 bg-zinc-200" />
       </div>
 
       {sent ? (
-        <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+        <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 ring-1 ring-emerald-600/15 ring-inset">
           Check your inbox. We sent a sign-in link to <strong>{email}</strong>.
         </div>
       ) : (
@@ -62,14 +62,14 @@ export function LoginForm() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@company.com"
-            className="input"
+            className="input !py-2.5"
           />
-          <button disabled={busy} className="btn w-full justify-center">
+          <button disabled={busy} className="btn w-full !py-2.5">
             Email me a sign-in link
           </button>
         </form>
       )}
-      {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+      {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700 ring-1 ring-rose-600/15 ring-inset">{error}</div>}
     </div>
   );
 }

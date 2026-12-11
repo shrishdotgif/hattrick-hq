@@ -13,11 +13,13 @@ export default async function AdminPage() {
     supabase.from("invites").select("*").order("created_at", { ascending: false }),
   ]);
   return (
-    <div className="space-y-2">
+    <div className="space-y-6">
+      <div>
       <h1 className="page-title">Team & clients</h1>
-      <p className="text-sm text-zinc-500">
+      <p className="page-subtitle max-w-2xl">
         People only see the clients they&apos;re assigned to. Admins see everything. Clients only see posts marked &quot;Send to client&quot;.
       </p>
+      </div>
       <AdminPanel
         meId={me.id}
         clients={(clients ?? []) as Client[]}

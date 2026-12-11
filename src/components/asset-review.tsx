@@ -9,6 +9,7 @@ import { fmtTimecode } from "@/lib/dates";
 import { CommentItem, Composer } from "./comment-thread";
 import { AssetStatusChip } from "./asset-grid";
 import { AssetUploader } from "./asset-uploader";
+import { ArrowLeft, Check, Pause, Pencil, Play, StepBack, StepForward, Trash2 } from "lucide-react";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role" | "kind">;
 type Point = { x: number; y: number };
@@ -247,19 +248,20 @@ export function AssetReview({
   const markers = versionComments.filter((c) => !c.parent_id && c.timecode != null && c.visibility === tab);
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] flex-col gap-3 lg:flex-row">
+    <div className="flex flex-col gap-4 lg:h-[calc(100vh-5rem)] lg:flex-row">
       {/* Viewer */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <Link href={backHref} className="btn-ghost">
-            ← {taskTitle}
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <Link href={backHref} className="btn-ghost -ml-2 max-w-full text-zinc-500">
+            <ArrowLeft className="h-4 w-4 shrink-0" /> <span className="truncate">{taskTitle}</span>
           </Link>
+          <span className="text-zinc-300">/</span>
           <AssetTitle asset={asset} editable={isTeam} />
           <AssetStatusChip status={asset.status} />
           <select
             value={version.id}
             onChange={(e) => router.replace(`?v=${e.target.value}`)}
-            className="input !w-auto !py-1 text-xs"
+            className="input !w-auto !py-1 text-xs font-medium"
             title="Version"
           >
             {versions.map((v) => (
@@ -276,7 +278,7 @@ export function AssetReview({
           </div>
         </div>
 
-        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-zinc-950 p-3">
+        <div className="relative flex min-h-[50vh] flex-1 items-center justify-center overflow-hidden rounded-2xl bg-zinc-950 bg-[radial-gradient(circle_at_center,rgb(39_39_42)_0%,rgb(9_9_11)_70%)] p-4 shadow-card ring-1 ring-black/10 lg:min-h-0">
           <div ref={stageRef} className="relative inline-block max-h-full max-w-full leading-[0]">
             {isVideo ? (
               <video
@@ -309,7 +311,7 @@ export function AssetReview({
                 <button
                   key={c.id}
                   onClick={() => focusComment(c)}
-                  className="absolute z-10 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-indigo-600 text-[10px] font-bold leading-none text-white shadow"
+                  className="absolute z-10 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-brand-600 text-[10px] font-bold leading-none text-white shadow-lg transition hover:scale-110"
                   style={{ left: `${Number(c.pos_x) * 100}%`, top: `${Number(c.pos_y) * 100}%` }}
                 >
                   {roots.indexOf(c) + 1}
@@ -317,7 +319,7 @@ export function AssetReview({
               ))}
             {shownPin && (
               <span
-                className="pointer-events-none absolute z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-red-500 shadow-lg ring-4 ring-red-500/30"
+                className="pointer-events-none absolute z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-rose-500 shadow-lg ring-4 ring-rose-500/30"
                 style={{ left: `${shownPin.x * 100}%`, top: `${shownPin.y * 100}%` }}
               />
             )}
@@ -326,9 +328,9 @@ export function AssetReview({
 
         {/* Video controls */}
         {isVideo && (
-          <div className="mt-2 space-y-2">
+          <div className="card mt-3 space-y-3 p-3">
             <div
-              className="relative h-8 cursor-pointer rounded-md bg-zinc-200"
+              className="relative h-9 cursor-pointer overflow-hidden rounded-lg bg-zinc-100 ring-1 ring-zinc-200/80 ring-inset"
               onPointerDown={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
                 const ratio = (e.clientX - r.left) / r.width;
@@ -336,8 +338,8 @@ export function AssetReview({
                 seekFrame(Math.floor(ratio * duration * fps));
               }}
             >
-              <div className="absolute inset-y-0 left-0 rounded-md bg-zinc-400/60" style={{ width: duration ? `${(time / duration) * 100}%` : 0 }} />
-              <div className="absolute inset-y-0 w-0.5 bg-zinc-900" style={{ left: duration ? `${(time / duration) * 100}%` : 0 }} />
+              <div className="absolute inset-y-0 left-0 bg-brand-100" style={{ width: duration ? `${(time / duration) * 100}%` : 0 }} />
+              <div className="absolute inset-y-0 w-0.5 bg-brand-600" style={{ left: duration ? `${(time / duration) * 100}%` : 0 }} />
               {markers.map((c) => (
                 <button
                   key={c.id}
@@ -346,19 +348,19 @@ export function AssetReview({
                     e.stopPropagation();
                     focusComment(c);
                   }}
-                  className={`absolute top-1/2 h-4 w-2 -translate-x-1/2 -translate-y-1/2 rounded-sm ${
-                    c.resolved ? "bg-zinc-400" : c.id === activeId ? "bg-red-500" : "bg-indigo-600"
+                  className={`absolute top-1/2 h-5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white transition hover:scale-125 ${
+                    c.resolved ? "bg-zinc-400" : c.id === activeId ? "bg-rose-500" : "bg-brand-600"
                   }`}
                   style={{ left: duration ? `${(Number(c.timecode) / duration) * 100}%` : 0 }}
                 />
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <button className="btn-secondary !px-2" onClick={() => seekFrame(currentFrame() - 1)} title="Previous frame (←)">
-                ◀︎❙
+              <button className="btn-secondary !px-2" onClick={() => seekFrame(currentFrame() - 1)} title="Previous frame (←)" aria-label="Previous frame">
+                <StepBack className="h-4 w-4" />
               </button>
               <button
-                className="btn !w-20 justify-center"
+                className="btn-dark !w-24 justify-center"
                 onClick={() => {
                   const v = videoRef.current!;
                   if (v.paused) {
@@ -368,12 +370,13 @@ export function AssetReview({
                   } else v.pause();
                 }}
               >
+                {playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
                 {playing ? "Pause" : "Play"}
               </button>
-              <button className="btn-secondary !px-2" onClick={() => seekFrame(currentFrame() + 1)} title="Next frame (→)">
-                ❙▶︎
+              <button className="btn-secondary !px-2" onClick={() => seekFrame(currentFrame() + 1)} title="Next frame (→)" aria-label="Next frame">
+                <StepForward className="h-4 w-4" />
               </button>
-              <span className="font-mono text-xs tabular-nums text-zinc-700">
+              <span className="rounded-md bg-zinc-100 px-2 py-1 font-mono text-xs tabular-nums text-zinc-700">
                 {fmtTimecode(time, fps)} / {fmtTimecode(duration, fps)} · frame {frame}
               </span>
               <select
@@ -391,16 +394,20 @@ export function AssetReview({
                   </option>
                 ))}
               </select>
-              <span className="hidden text-xs text-zinc-400 xl:inline">Space = play/pause · ← → = 1 frame · Shift = 1 sec</span>
+              <span className="ml-auto hidden text-xs text-zinc-400 xl:inline">
+                <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 text-[10px]">Space</kbd> play/pause ·{" "}
+                <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 text-[10px]">← →</kbd> 1 frame ·{" "}
+                <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 text-[10px]">Shift</kbd> 1 sec
+              </span>
             </div>
           </div>
         )}
       </div>
 
       {/* Comments sidebar */}
-      <aside className="flex w-full shrink-0 flex-col rounded-xl border border-zinc-200 bg-white lg:w-96">
+      <aside className="card flex max-h-[80vh] w-full shrink-0 flex-col overflow-hidden lg:max-h-none lg:w-96">
         {isTeam && (
-          <div className="m-3 mb-0 flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
+          <div className="seg m-3 mb-0 flex">
             {(["internal", "client"] as const).map((v) => (
               <button
                 key={v}
@@ -408,10 +415,11 @@ export function AssetReview({
                   setTab(v);
                   setActiveId(null);
                 }}
-                className={`flex-1 rounded-md px-3 py-1.5 font-medium ${tab === v ? "bg-white shadow-sm" : "text-zinc-500"}`}
+                data-active={tab === v}
+                className="seg-item flex-1"
               >
                 {v === "internal" ? "Internal" : "Client board"}
-                <span className="ml-1 text-xs text-zinc-400">
+                <span className="count bg-zinc-900/5 text-zinc-500">
                   {versionComments.filter((c) => c.visibility === v && !c.parent_id).length}
                 </span>
               </button>
@@ -419,18 +427,18 @@ export function AssetReview({
           </div>
         )}
         <div className="flex items-center justify-between px-4 pt-3 text-xs text-zinc-500">
-          <span>
+          <span className="font-medium">
             Feedback on v{version.version}
             {otherVersionCount > 0 && ` · ${otherVersionCount} on other versions`}
           </span>
-          <label className="flex items-center gap-1">
+          <label className="flex cursor-pointer items-center gap-1.5">
             <input type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.target.checked)} /> Show resolved
           </label>
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
           {roots.length === 0 && (
-            <p className="p-2 text-sm text-zinc-400">
-              No feedback yet. {isVideo ? "Pause on a frame, " : ""}click the {isVideo ? "frame" : "image"} to pin a point or draw on it, then
+            <p className="m-1 rounded-lg bg-zinc-50 p-3 text-sm leading-relaxed text-zinc-500 ring-1 ring-zinc-200/60 ring-inset">
+              <span className="mb-1 block font-semibold text-zinc-700">No feedback yet</span> {isVideo ? "Pause on a frame, " : ""}click the {isVideo ? "frame" : "image"} to pin a point or draw on it, then
               write your comment below.
             </p>
           )}
@@ -444,17 +452,17 @@ export function AssetReview({
                 onClick={() => focusComment(c)}
                 extra={
                   <>
-                    <span className="grid h-4 min-w-4 place-items-center rounded-full bg-zinc-200 px-1 text-[10px] font-semibold">{i + 1}</span>
+                    <span className="grid h-4 min-w-4 place-items-center rounded-full bg-brand-600 px-1 text-[10px] font-semibold text-white">{i + 1}</span>
                     {c.timecode != null && (
-                      <span className="rounded bg-indigo-50 px-1 font-mono text-[10px] text-indigo-700">
+                      <span className="rounded bg-brand-50 px-1 font-mono text-[10px] text-brand-700">
                         {fmtTimecode(Number(c.timecode), fps)} · f{c.frame}
                       </span>
                     )}
-                    {c.drawing && <span title="Has a drawing">✏️</span>}
+                    {c.drawing && <Pencil className="h-3 w-3 text-zinc-400" aria-label="Has a drawing" />}
                   </>
                 }
               />
-              <div className="ml-9 mt-1 space-y-1 border-l border-zinc-100 pl-3">
+              <div className="ml-[22px] mt-1 space-y-1 border-l-2 border-zinc-100 pl-3">
                 {replies(c.id).map((r) => (
                   <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} />
                 ))}
@@ -463,10 +471,10 @@ export function AssetReview({
             </div>
           ))}
         </div>
-        <div className="space-y-2 border-t border-zinc-200 p-3">
+        <div className="space-y-2.5 border-t border-zinc-200/80 bg-zinc-50/60 p-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {isVideo && (
-              <label className="flex items-center gap-1 rounded bg-zinc-100 px-2 py-1">
+              <label className="flex cursor-pointer items-center gap-1.5 rounded-md bg-white px-2 py-1 font-medium text-zinc-700 ring-1 ring-zinc-200 ring-inset">
                 <input type="checkbox" checked={attachFrame} onChange={(e) => setAttachFrame(e.target.checked)} />
                 At {fmtTimecode(time, fps)} (frame {frame})
               </label>
@@ -477,22 +485,22 @@ export function AssetReview({
                 setActiveId(null);
                 videoRef.current?.pause();
               }}
-              className={`rounded px-2 py-1 ${drawMode ? "bg-zinc-900 text-white" : "bg-zinc-100"}`}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium ring-1 ring-inset transition ${drawMode ? "bg-zinc-900 text-white ring-zinc-900" : "bg-white text-zinc-700 ring-zinc-200 hover:bg-zinc-50"}`}
             >
-              ✏️ Draw
+              <Pencil className="h-3 w-3" /> Draw
             </button>
             {drawMode &&
               PEN_COLORS.map((c) => (
                 <button
                   key={c}
                   onClick={() => setPen(c)}
-                  className={`h-5 w-5 rounded-full border ${pen === c ? "ring-2 ring-zinc-900 ring-offset-1" : "border-zinc-300"}`}
+                  className={`h-5 w-5 rounded-full border border-black/10 transition ${pen === c ? "ring-2 ring-zinc-900 ring-offset-1" : "hover:scale-110"}`}
                   style={{ background: c }}
                   aria-label={`Pen colour ${c}`}
                 />
               ))}
             {(pin || strokes.length > 0) && (
-              <button onClick={clearDraft} className="text-zinc-500 underline">
+              <button onClick={clearDraft} className="font-medium text-zinc-500 underline-offset-2 hover:text-zinc-900 hover:underline">
                 Clear {pin ? "pin" : ""}
                 {pin && strokes.length ? " & " : ""}
                 {strokes.length ? "drawing" : ""}
@@ -517,14 +525,14 @@ export function AssetReview({
 function AssetTitle({ asset, editable }: { asset: Asset; editable: boolean }) {
   const [title, setTitle] = useState(asset.title);
   const [, start] = useTransition();
-  if (!editable) return <h1 className="font-semibold">{asset.title}</h1>;
+  if (!editable) return <h1 className="font-semibold tracking-tight">{asset.title}</h1>;
   return (
     <input
       value={title}
       onChange={(e) => setTitle(e.target.value)}
       onBlur={() => title.trim() && title !== asset.title && start(async () => void (await renameAsset(asset.id, title.trim())))}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-      className="rounded border border-transparent bg-transparent px-1 font-semibold outline-none hover:border-zinc-200 focus:border-zinc-300"
+      className="min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 font-semibold tracking-tight outline-none transition hover:border-zinc-200 hover:bg-white focus:border-brand-400 focus:bg-white"
     />
   );
 }
@@ -539,12 +547,12 @@ function StatusButtons({ asset, isTeam }: { asset: Asset; isTeam: boolean }) {
   return (
     <div className="flex gap-1">
       {isTeam && asset.status !== "in_review" && (
-        <button disabled={pending} onClick={() => set("in_review")} className="btn-secondary !py-1.5 text-xs">
+        <button disabled={pending} onClick={() => set("in_review")} className="btn-secondary btn-sm">
           Back to review
         </button>
       )}
       {asset.status !== "changes_requested" && (
-        <button disabled={pending} onClick={() => set("changes_requested")} className="btn-danger !py-1.5 text-xs">
+        <button disabled={pending} onClick={() => set("changes_requested")} className="btn-danger btn-sm">
           Request changes
         </button>
       )}
@@ -552,9 +560,9 @@ function StatusButtons({ asset, isTeam }: { asset: Asset; isTeam: boolean }) {
         <button
           disabled={pending}
           onClick={() => set("approved")}
-          className="inline-flex items-center rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          className="btn-success btn-sm"
         >
-          ✓ Approve
+          <Check className="h-3.5 w-3.5" /> Approve
         </button>
       )}
     </div>
@@ -567,7 +575,8 @@ function DeleteAsset({ assetId, backHref }: { assetId: string; backHref: string 
   return (
     <button
       disabled={pending}
-      className="btn-ghost text-xs text-red-600"
+      className="btn-ghost btn-sm text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+      title="Delete asset"
       onClick={() => {
         if (!confirm("Delete this asset, all its versions and comments?")) return;
         start(async () => {
@@ -577,7 +586,7 @@ function DeleteAsset({ assetId, backHref }: { assetId: string; backHref: string 
         });
       }}
     >
-      Delete
+      <Trash2 className="h-3.5 w-3.5" /> Delete
     </button>
   );
 }

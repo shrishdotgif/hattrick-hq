@@ -1,41 +1,175 @@
 @import "tailwindcss";
 
+/* ---------------------------------------------------------------------------
+   Design tokens
+   Inter for UI text, Geist Mono for timecodes. "brand" is the accent colour:
+   change the scale below to re-theme the whole app.
+   --------------------------------------------------------------------------- */
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+@theme {
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+
+  --color-canvas: #f7f7f8;
+
+  --shadow-xs: 0 1px 2px 0 rgb(16 24 40 / 0.05);
+  --shadow-card: 0 1px 2px 0 rgb(16 24 40 / 0.04), 0 1px 3px 0 rgb(16 24 40 / 0.04);
+  --shadow-pop: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 4px 8px -4px rgb(16 24 40 / 0.08);
+}
+
+html {
+  font-feature-settings: "cv11", "ss01";
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: #fafafa;
-  color: #18181b;
+  background: var(--color-canvas);
+  color: var(--color-zinc-900);
+}
+
+::selection {
+  background: var(--color-brand-100);
+  color: var(--color-brand-900);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+/* Subtle scrollbars on desktop */
+@media (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-zinc-300) transparent;
+  }
 }
 
 @layer components {
+  /* Form controls */
   .input {
-    @apply w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 disabled:bg-zinc-50;
+    @apply w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 hover:border-zinc-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-500;
+  }
+  select.input,
+  .select {
+    @apply cursor-pointer appearance-none bg-no-repeat pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+    background-position: right 0.55rem center;
+    background-size: 14px;
+  }
+  textarea.input {
+    @apply leading-relaxed;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-brand-600);
   }
   .label {
-    @apply mb-1 block text-xs font-medium text-zinc-600;
+    @apply mb-1.5 block text-xs font-medium text-zinc-600;
   }
+
+  /* Buttons */
   .btn {
-    @apply inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium whitespace-nowrap text-white shadow-xs ring-1 ring-brand-700/50 transition ring-inset hover:bg-brand-700 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-dark {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-sm font-medium whitespace-nowrap text-white shadow-xs transition hover:bg-zinc-800 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-secondary {
-    @apply inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 transition hover:bg-zinc-50 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-sm font-medium whitespace-nowrap text-zinc-800 shadow-xs transition hover:border-zinc-300 hover:bg-zinc-50 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-ghost {
-    @apply inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-50;
+    @apply inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-danger {
-    @apply inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-sm font-medium whitespace-nowrap text-rose-700 shadow-xs transition hover:border-rose-300 hover:bg-rose-50 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
   }
+  .btn-success {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-medium whitespace-nowrap text-white shadow-xs ring-1 ring-emerald-700/50 transition ring-inset hover:bg-emerald-700 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-sm {
+    @apply px-2.5 py-1.5 text-xs;
+  }
+  .icon-btn {
+    @apply inline-grid h-8 w-8 place-items-center rounded-lg text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900;
+  }
+
+  /* Surfaces */
   .card {
-    @apply rounded-xl border border-zinc-200 bg-white;
+    @apply rounded-xl border border-zinc-200/80 bg-white shadow-card;
   }
+  .card-header {
+    @apply flex items-center justify-between gap-3 border-b border-zinc-100 px-5 py-3.5;
+  }
+  .card-title {
+    @apply flex items-center gap-2 text-sm font-semibold text-zinc-900;
+  }
+  .card-title svg {
+    @apply h-4 w-4 text-zinc-400;
+  }
+
+  /* Chips & badges */
   .chip {
-    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap;
+    @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset;
   }
+  .chip-dot {
+    @apply inline-block h-1.5 w-1.5 shrink-0 rounded-full;
+  }
+  .count {
+    @apply inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums;
+  }
+
+  /* Segmented control (tabs) */
+  .seg {
+    @apply inline-flex gap-0.5 rounded-lg bg-zinc-100 p-0.5 text-sm ring-1 ring-zinc-200/60 ring-inset;
+  }
+  .seg-item {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 font-medium whitespace-nowrap text-zinc-500 transition hover:text-zinc-900;
+  }
+  .seg-item[data-active="true"] {
+    @apply bg-white text-zinc-900 shadow-xs ring-1 ring-zinc-900/5;
+  }
+
+  /* Page structure */
   .page-title {
-    @apply text-xl font-semibold tracking-tight;
+    @apply text-2xl font-semibold tracking-tight text-zinc-950;
+  }
+  .page-subtitle {
+    @apply mt-1 text-sm text-zinc-500;
+  }
+  .section-title {
+    @apply text-base font-semibold tracking-tight text-zinc-900;
+  }
+  .eyebrow {
+    @apply text-[11px] font-semibold tracking-wider text-zinc-400 uppercase;
+  }
+
+  /* Tables */
+  .table {
+    @apply w-full text-sm;
+  }
+  .table thead tr {
+    @apply border-b border-zinc-200/80 bg-zinc-50/80 text-left text-xs font-medium text-zinc-500;
+  }
+  .table th {
+    @apply px-3 py-2.5 font-medium whitespace-nowrap first:pl-5 last:pr-5;
+  }
+  .table td {
+    @apply px-3 py-3 first:pl-5 last:pr-5;
+  }
+  .table tbody tr {
+    @apply border-b border-zinc-100 transition-colors last:border-0 hover:bg-zinc-50/70;
   }
 }
