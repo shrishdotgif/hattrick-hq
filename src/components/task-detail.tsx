@@ -8,6 +8,7 @@ import { AssetGrid } from "@/components/asset-grid";
 import { AssetUploader } from "@/components/asset-uploader";
 import { ClientTag, PriorityBadge, StatusBadge } from "@/components/badges";
 import { timeAgo } from "@/lib/dates";
+import { ChevronRight, Eye, History, Images, MessageSquare, SlidersHorizontal, Type } from "lucide-react";
 
 /** Task body, shared by the full page and the pop-up. */
 export async function TaskDetail({ id }: { id: string }) {
@@ -21,27 +22,40 @@ export async function TaskDetail({ id }: { id: string }) {
   const canDelete = me.app_role !== "member" || task.created_by === me.id;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-500">
-        <Link href={`/clients/${task.client_id}`} className="hover:underline">
-          {task.client && <ClientTag name={task.client.name} color={task.client.color} />}
-        </Link>
-        <span>/</span>
-        <StatusBadge status={task.status} />
-        <PriorityBadge priority={task.priority} />
-        {task.client_visible && <span className="chip bg-amber-100 text-amber-800">Visible to client</span>}
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5 text-sm text-zinc-500">
+          <Link href={`/clients/${task.client_id}`} className="rounded-md px-1 py-0.5 transition hover:bg-zinc-100">
+            {task.client && <ClientTag name={task.client.name} color={task.client.color} />}
+          </Link>
+          <ChevronRight className="h-3.5 w-3.5 text-zinc-300" />
+          <span className="text-xs font-medium text-zinc-500">Task</span>
+        </div>
+        <TitleEditor task={task} />
+        <div className="flex flex-wrap items-center gap-2 px-1">
+          <StatusBadge status={task.status} />
+          <PriorityBadge priority={task.priority} />
+          {task.client_visible && (
+            <span className="chip bg-amber-50 text-amber-800 ring-amber-600/25">
+              <Eye className="h-3 w-3" /> Visible to client
+            </span>
+          )}
+        </div>
       </div>
-      <TitleEditor task={task} />
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        <div className="space-y-6">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0 space-y-5">
           {task.caption && (
-            <section className="card p-5">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="font-semibold">Caption</h2>
+            <section className="card">
+              <div className="card-header">
+                <h2 className="card-title">
+                  <Type /> Caption
+                </h2>
                 {captions.length > 1 && (
                   <details className="relative text-xs text-zinc-500">
-                    <summary className="cursor-pointer">{captions.length} versions</summary>
-                    <div className="absolute right-0 z-20 mt-2 max-h-80 w-96 space-y-3 overflow-auto rounded-lg border border-zinc-200 bg-white p-3 shadow-lg">
+                    <summary className="flex cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1 font-medium hover:bg-zinc-100 hover:text-zinc-900">
+                      <History className="h-3.5 w-3.5" /> {captions.length} versions
+                    </summary>
+                    <div className="absolute right-0 z-20 mt-2 max-h-80 w-80 space-y-3 overflow-auto rounded-xl border border-zinc-200 bg-white p-3 shadow-pop sm:w-96">
                       {captions.map((c) => (
                         <div key={c.id} className="border-b border-zinc-100 pb-2 last:border-0">
                           <div className="mb-1 text-[11px] text-zinc-400">
@@ -54,23 +68,41 @@ export async function TaskDetail({ id }: { id: string }) {
                   </details>
                 )}
               </div>
-              <p className="whitespace-pre-wrap text-sm text-zinc-800">{task.caption}</p>
+              <p className="whitespace-pre-wrap px-5 py-4 text-[15px] leading-relaxed text-zinc-800">{task.caption}</p>
             </section>
           )}
-          <section className="card p-5">
-            <h2 className="mb-3 font-semibold">Assets</h2>
-            <div className="space-y-4">
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">
+                <Images /> Assets
+                {assets.length > 0 && <span className="count bg-zinc-100 text-zinc-600">{assets.length}</span>}
+              </h2>
+            </div>
+            <div className="space-y-4 p-5">
               <AssetGrid assets={assets} hrefBase={`/tasks/${task.id}/assets/`} commentCounts={commentCounts} />
               <AssetUploader taskId={task.id} />
             </div>
           </section>
-          <section className="card p-5">
-            <h2 className="mb-3 font-semibold">Comments</h2>
-            <CommentThread taskId={task.id} comments={comments} people={people} me={me} canChooseVisibility />
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">
+                <MessageSquare /> Comments
+              </h2>
+            </div>
+            <div className="p-5">
+              <CommentThread taskId={task.id} comments={comments} people={people} me={me} canChooseVisibility />
+            </div>
           </section>
         </div>
-        <aside className="card h-fit p-5">
-          <TaskForm task={task} clients={clients} team={team} canDelete={canDelete} />
+        <aside className="card h-fit lg:sticky lg:top-6">
+          <div className="card-header">
+            <h2 className="card-title">
+              <SlidersHorizontal /> Details
+            </h2>
+          </div>
+          <div className="p-5">
+            <TaskForm task={task} clients={clients} team={team} canDelete={canDelete} />
+          </div>
         </aside>
       </div>
     </div>

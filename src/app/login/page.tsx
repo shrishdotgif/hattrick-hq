@@ -1,4 +1,12 @@
+import { CalendarDays, MessageSquare, PlayCircle } from "lucide-react";
+import { Logo } from "@/components/logo";
 import { LoginForm } from "./login-form";
+
+const FEATURES = [
+  { icon: CalendarDays, title: "Content calendars", text: "Every client's posts, deadlines and publish dates in one view." },
+  { icon: PlayCircle, title: "Frame-accurate reviews", text: "Pin feedback to a spot on an image or a single video frame." },
+  { icon: MessageSquare, title: "Client approvals", text: "Clients approve posts or ask for changes from their own portal." },
+];
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { error } = await searchParams;
@@ -8,15 +16,41 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   }
   if (message === "no_profile") message = "Your account isn't set up yet. Ask your Hattrick admin for an invite.";
   return (
-    <main className="min-h-screen grid place-items-center bg-zinc-50 p-6">
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm">
-        <div className="mb-6">
-          <div className="text-2xl font-bold tracking-tight">Hattrick HQ</div>
-          <p className="text-sm text-zinc-500 mt-1">Tasks, content calendars and reviews.</p>
+    <main className="grid min-h-screen lg:grid-cols-[1fr_minmax(0,560px)]">
+      <section className="relative hidden overflow-hidden bg-zinc-950 p-12 text-white lg:flex lg:flex-col">
+        <div className="pointer-events-none absolute -left-32 -top-32 h-[480px] w-[480px] rounded-full bg-brand-600/40 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-40 right-0 h-[420px] w-[420px] rounded-full bg-fuchsia-500/20 blur-3xl" />
+        <div className="relative [&_span]:!text-white">
+          <Logo />
         </div>
-        {message && <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{message}</div>}
-        <LoginForm />
-      </div>
+        <div className="relative mt-auto max-w-md">
+          <h1 className="text-4xl font-semibold leading-tight tracking-tight">Where Hattrick&apos;s content gets made, reviewed and approved.</h1>
+          <ul className="mt-10 space-y-6">
+            {FEATURES.map((f) => (
+              <li key={f.title} className="flex gap-4">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 ring-1 ring-white/15">
+                  <f.icon className="h-5 w-5 text-brand-200" />
+                </span>
+                <span>
+                  <span className="block font-semibold">{f.title}</span>
+                  <span className="block text-sm text-zinc-400">{f.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+      <section className="flex items-center justify-center p-6 sm:p-12">
+        <div className="w-full max-w-sm">
+          <div className="mb-8 lg:hidden">
+            <Logo />
+          </div>
+          <h2 className="text-2xl font-semibold tracking-tight">Sign in</h2>
+          <p className="mb-8 mt-1.5 text-sm text-zinc-500">Tasks, content calendars and creative reviews.</p>
+          {message && <div className="mb-5 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 ring-1 ring-rose-600/15 ring-inset">{message}</div>}
+          <LoginForm />
+        </div>
+      </section>
     </main>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { createTask, deleteTask, updateTask } from "@/app/actions/tasks";
+import { Check, Send, Trash2 } from "lucide-react";
 import { CONTENT_TYPES, JOB_ROLES, PLATFORMS, PRIORITIES, STATUSES } from "@/lib/constants";
 import type { Client, Profile, Task } from "@/lib/types";
 
@@ -34,14 +35,14 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete }: Pr
   }
 
   return (
-    <form action={onSubmit} onChange={() => setDirty(true)} className="space-y-4">
+    <form action={onSubmit} onChange={() => setDirty(true)} className="space-y-5">
       {!task && (
         <div>
           <label className="label">Title</label>
-          <input name="title" required autoFocus className="input" placeholder="e.g. Diwali carousel — 5 slides" />
+          <input name="title" required autoFocus className="input !py-2.5 !text-base font-medium" placeholder="e.g. Diwali carousel, 5 slides" />
         </div>
       )}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
         <div className="col-span-2">
           <label className="label">Client</label>
           <select name="client_id" required defaultValue={task?.client_id ?? defaultClientId ?? ""} className="input">
@@ -139,25 +140,35 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete }: Pr
         <textarea name="description" rows={task ? 4 : 3} defaultValue={task?.description ?? ""} className="input" />
       </div>
       <div>
-        <label className="label">Caption (the client can see this once the post is sent to them)</label>
+        <label className="label">Caption</label>
         <textarea name="caption" rows={4} defaultValue={task?.caption ?? ""} className="input" />
+        <p className="mt-1.5 text-xs text-zinc-500">The client sees this once the post is sent to them.</p>
       </div>
       <input type="hidden" name="client_visible_present" value="1" />
-      <label className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm">
-        <input type="checkbox" name="client_visible" defaultChecked={task?.client_visible ?? false} className="mt-0.5" />
-        <span>
-          <span className="font-medium">Send to client</span>
-          <span className="block text-xs text-zinc-600">
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-amber-200/80 bg-amber-50/60 p-3.5 text-sm transition has-[:checked]:border-amber-300 has-[:checked]:bg-amber-50">
+        <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-700">
+          <Send className="h-4 w-4" />
+        </span>
+        <span className="flex-1">
+          <span className="font-semibold text-zinc-900">Send to client</span>
+          <span className="mt-0.5 block text-xs leading-relaxed text-zinc-600">
             Shows this post, its caption, assets and the client board in the client&apos;s portal.
           </span>
         </span>
+        <input type="checkbox" name="client_visible" defaultChecked={task?.client_visible ?? false} className="peer sr-only" />
+        <span className="relative mt-1.5 h-5 w-9 shrink-0 rounded-full bg-zinc-300 transition after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition peer-checked:bg-amber-500 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 peer-focus-visible:ring-offset-2" />
       </label>
-      <div className="flex items-center gap-2">
+      <div className="-mx-5 -mb-5 flex flex-wrap items-center gap-2 rounded-b-xl border-t border-zinc-100 bg-zinc-50/60 px-5 py-3.5">
         <button disabled={pending || (!!task && !dirty)} className="btn">
           {pending ? "Saving…" : task ? "Save changes" : "Create task"}
         </button>
-        {saved && <span className="text-sm text-emerald-600">Saved</span>}
-        {error && <span className="text-sm text-red-600">{error}</span>}
+        {saved && (
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-emerald-600">
+            <Check className="h-4 w-4" /> Saved
+          </span>
+        )}
+        {task && dirty && !pending && !saved && <span className="text-xs text-zinc-500">Unsaved changes</span>}
+        {error && <span className="text-sm text-rose-600">{error}</span>}
         {task && canDelete && (
           <button
             type="button"
@@ -167,7 +178,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete }: Pr
               if (confirm("Delete this task and all its assets and comments?")) start(async () => void (await deleteTask(task.id)));
             }}
           >
-            Delete
+            <Trash2 className="h-4 w-4" /> Delete
           </button>
         )}
       </div>
@@ -191,7 +202,7 @@ export function TitleEditor({ task }: { task: Task }) {
         }
       }}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-      className="w-full rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-2xl font-semibold tracking-tight outline-none hover:border-zinc-200 focus:border-zinc-300"
+      className="-mx-1 w-full rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-2xl font-semibold tracking-tight text-zinc-950 outline-none transition hover:bg-white hover:border-zinc-200 focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-500/10 sm:text-[28px]"
     />
   );
 }

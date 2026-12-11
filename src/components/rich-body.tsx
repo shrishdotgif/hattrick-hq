@@ -8,7 +8,7 @@ export function RichBody({ body }: { body: string }) {
   for (const m of body.matchAll(new RegExp(MENTION_RE.source, "g"))) {
     if (m.index! > last) parts.push(body.slice(last, m.index));
     parts.push(
-      <span key={m.index} className="rounded bg-indigo-50 px-1 font-medium text-indigo-700">
+      <span key={m.index} className="rounded bg-brand-50 px-1 font-medium text-brand-700">
         @{m[1]}
       </span>,
     );
@@ -16,7 +16,7 @@ export function RichBody({ body }: { body: string }) {
   }
   if (last < body.length) parts.push(body.slice(last));
   return (
-    <div className="whitespace-pre-wrap break-words text-sm text-zinc-800">
+    <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-800">
       {parts.map((p, i) => (
         <Fragment key={i}>{p}</Fragment>
       ))}

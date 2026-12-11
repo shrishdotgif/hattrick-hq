@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { UploadCloud } from "lucide-react";
 import { finalizeUpload, requestUpload } from "@/app/actions/assets";
 
 function putWithProgress(url: string, file: File, onProgress: (p: number) => void) {
@@ -79,7 +80,8 @@ export function AssetUploader({
         }}
       />
       {compact ? (
-        <button className="btn-secondary" disabled={busy} onClick={() => input.current?.click()}>
+        <button className="btn-secondary btn-sm" disabled={busy} onClick={() => input.current?.click()}>
+          <UploadCloud className="h-3.5 w-3.5" />
           {busy ? `Uploading ${Math.round((progress[0]?.p ?? 0) * 100)}%` : label}
         </button>
       ) : (
@@ -95,7 +97,7 @@ export function AssetUploader({
             const files = [...e.dataTransfer.files].filter((f) => /^(image|video)\//.test(f.type));
             if (files.length) upload(files);
           }}
-          className={`rounded-xl border-2 border-dashed p-5 text-center text-sm ${drag ? "border-indigo-400 bg-indigo-50" : "border-zinc-200"}`}
+          className={`rounded-xl border-2 border-dashed p-6 text-center text-sm transition ${drag ? "border-brand-400 bg-brand-50/70" : "border-zinc-200 bg-zinc-50/50 hover:border-zinc-300"}`}
         >
           {busy ? (
             <div className="space-y-2 text-left">
@@ -106,19 +108,22 @@ export function AssetUploader({
                     <span>{Math.round(p.p * 100)}%</span>
                   </div>
                   <div className="mt-1 h-1.5 overflow-hidden rounded bg-zinc-100">
-                    <div className="h-full bg-zinc-900 transition-all" style={{ width: `${p.p * 100}%` }} />
+                    <div className="h-full rounded bg-brand-600 transition-all" style={{ width: `${p.p * 100}%` }} />
                   </div>
                 </div>
               ))}
             </div>
           ) : (
             <>
+              <span className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-full bg-white text-brand-600 shadow-xs ring-1 ring-zinc-200/80">
+                <UploadCloud className="h-5 w-5" />
+              </span>
               <button type="button" className="btn-secondary" onClick={() => input.current?.click()}>
                 {label}
               </button>
               <p className="mt-2 text-xs text-zinc-500">
                 or drag files here · videos at{" "}
-                <select value={fps} onChange={(e) => setFps(Number(e.target.value))} className="rounded border border-zinc-200 bg-white px-1">
+                <select value={fps} onChange={(e) => setFps(Number(e.target.value))} className="select rounded-md border border-zinc-200 bg-white py-0.5 pl-1.5 text-xs">
                   {[23.976, 24, 25, 29.97, 30, 50, 59.94, 60].map((f) => (
                     <option key={f} value={f}>
                       {f}
@@ -131,7 +136,7 @@ export function AssetUploader({
           )}
         </div>
       )}
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {error && <p className="mt-2 text-xs text-rose-600">{error}</p>}
     </div>
   );
 }
