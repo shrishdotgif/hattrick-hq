@@ -3,16 +3,26 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
-export function LoginForm() {
+/** Cookie the sign-in callback reads to finish on the page the person was opening. */
+const NEXT_COOKIE = "hq_next";
+
+export function LoginForm({ next }: { next?: string }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const supabase = createClient();
   const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/auth/callback` : undefined;
+  // Kept in a cookie, not the redirect URL, so Supabase's redirect allow-list doesn't need to change.
+  const rememberNext = () => {
+    document.cookie = next
+      ? `${NEXT_COOKIE}=${encodeURIComponent(next)}; path=/; max-age=3600; samesite=lax`
+      : `${NEXT_COOKIE}=; path=/; max-age=0`;
+  };
 
   async function google() {
     setBusy(true);
+    rememberNext();
     const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
     if (error) {
       setError(error.message);
@@ -23,6 +33,7 @@ export function LoginForm() {
   async function magicLink(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
+    rememberNext();
     setError(null);
     const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } });
     setBusy(false);

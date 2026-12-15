@@ -103,6 +103,9 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             {tab("calendar", "Calendar")}
             {tab("list", "Tasks")}
           </div>
+          <Link href={`/client-view/${id}`} className="btn-secondary" title="See this client's dashboard and calendar as they see it">
+            👁 Client view
+          </Link>
           <Link href={`/tasks/new?client=${id}`} className="btn">
             + New task
           </Link>

@@ -1,27 +1,15 @@
-import { notFound } from "next/navigation";
-import { getMe, getTeam } from "@/lib/auth";
-import { loadAsset, loadTask, mergePeople } from "@/lib/task-data";
-import { AssetReview } from "@/components/asset-review";
+import { getMe } from "@/lib/auth";
+import { PortalAsset } from "@/components/portal-views";
 
 export default async function PortalAssetPage({ params, searchParams }: PageProps<"/portal/posts/[id]/assets/[assetId]">) {
-  const me = await getMe();
-  const { id, assetId } = await params;
-  const { v } = await searchParams;
-  const [taskData, assetData, team] = await Promise.all([
-    loadTask(id),
-    loadAsset(assetId, typeof v === "string" ? v : undefined),
-    getTeam(),
-  ]);
-  if (!taskData || !assetData || assetData.asset.task_id !== id) notFound();
+  const [{ id, assetId }, { v }, me] = await Promise.all([params, searchParams, getMe()]);
   return (
-    <AssetReview
-      {...assetData}
-      people={mergePeople(team, taskData.clientPeople)}
-      me={me}
+    <PortalAsset
       taskId={id}
-      taskTitle={taskData.task.title}
+      assetId={assetId}
+      version={typeof v === "string" ? v : undefined}
+      me={me}
       backHref={`/portal/posts/${id}`}
-      isTeam={false}
     />
   );
 }
