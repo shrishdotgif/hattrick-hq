@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { CopyLinkButton } from "./copy-link-button";
 
 /** Airtable-style expanded record: opens over the current page, closes with Esc, backdrop or back button. */
 export function Modal({ children, fullPageHref }: { children: React.ReactNode; fullPageHref?: string }) {
@@ -48,14 +49,7 @@ export function Modal({ children, fullPageHref }: { children: React.ReactNode; f
               <a href={fullPageHref} className="btn-ghost text-xs" title="Open as a full page">
                 ⤢ Open full page
               </a>
-              <button
-                type="button"
-                onClick={() => navigator.clipboard?.writeText(window.location.origin + fullPageHref)}
-                className="btn-ghost text-xs"
-                title="Copy link"
-              >
-                🔗 Copy link
-              </button>
+              <CopyLinkButton path={fullPageHref} />
             </>
           )}
           <button type="button" onClick={() => router.back()} className="btn-ghost text-base" aria-label="Close">

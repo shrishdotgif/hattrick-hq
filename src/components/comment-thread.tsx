@@ -17,6 +17,7 @@ export function CommentThread({
   me,
   canChooseVisibility,
   defaultVisibility = "internal",
+  readOnly = false,
 }: {
   taskId: string;
   comments: Comment[];
@@ -24,6 +25,8 @@ export function CommentThread({
   me: Pick<Profile, "id" | "kind">;
   canChooseVisibility: boolean;
   defaultVisibility?: "internal" | "client";
+  /** Client-view preview: show the thread without reply boxes. */
+  readOnly?: boolean;
 }) {
   const [tab, setTab] = useState<"internal" | "client">(canChooseVisibility ? defaultVisibility : "client");
   const byId = new Map(people.map((p) => [p.id, p]));
@@ -63,14 +66,18 @@ export function CommentThread({
               {replies(c.id).map((r) => (
                 <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} />
               ))}
-              <Composer taskId={taskId} visibility={tab} people={mentionable} parentId={c.id} compact />
+              {!readOnly && <Composer taskId={taskId} visibility={tab} people={mentionable} parentId={c.id} compact />}
             </div>
           </div>
         ))}
       </div>
-      <div className="mt-5">
-        <Composer taskId={taskId} visibility={tab} people={mentionable} />
-      </div>
+      {readOnly ? (
+        <p className="mt-5 rounded-lg bg-zinc-100 px-3 py-2 text-xs text-zinc-500">Preview: the client writes comments here.</p>
+      ) : (
+        <div className="mt-5">
+          <Composer taskId={taskId} visibility={tab} people={mentionable} />
+        </div>
+      )}
     </div>
   );
 }

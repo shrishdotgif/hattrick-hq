@@ -37,10 +37,14 @@ export async function loadTask(id: string) {
   for (const a of assets ?? []) for (const v of (a.asset_versions ?? []) as AssetVersion[]) versionToAsset.set(v.id, a.id);
   const allComments = (comments ?? []) as Comment[];
   const commentCounts: Record<string, number> = {};
+  // The same counts with internal notes left out, for the team's client-view preview.
+  const clientCommentCounts: Record<string, number> = {};
   for (const c of allComments) {
     if (!c.asset_version_id || c.parent_id) continue;
     const aid = versionToAsset.get(c.asset_version_id);
-    if (aid) commentCounts[aid] = (commentCounts[aid] ?? 0) + 1;
+    if (!aid) continue;
+    commentCounts[aid] = (commentCounts[aid] ?? 0) + 1;
+    if (c.visibility === "client") clientCommentCounts[aid] = (clientCommentCounts[aid] ?? 0) + 1;
   }
 
   const clientPeople = members.map((m) => m.profile).filter((p): p is Profile => !!p);
@@ -50,6 +54,7 @@ export async function loadTask(id: string) {
     allComments,
     assets: assetList,
     commentCounts,
+    clientCommentCounts,
     captions: (captions ?? []) as { id: string; body: string; created_at: string; created_by: string | null }[],
     clientPeople,
   };

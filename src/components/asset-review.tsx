@@ -26,6 +26,7 @@ export function AssetReview({
   taskTitle,
   backHref,
   isTeam,
+  preview = false,
 }: {
   asset: Asset;
   versions: AssetVersion[];
@@ -37,6 +38,8 @@ export function AssetReview({
   taskTitle: string;
   backHref: string;
   isTeam: boolean;
+  /** Client-view preview: read-only, no feedback box or approve buttons. */
+  preview?: boolean;
 }) {
   const router = useRouter();
   const isVideo = asset.kind === "video";
@@ -270,7 +273,7 @@ export function AssetReview({
             ))}
           </select>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <StatusButtons asset={asset} isTeam={isTeam} />
+            <StatusButtons asset={asset} isTeam={isTeam} preview={preview} />
             {isTeam && <AssetUploader taskId={taskId} assetId={asset.id} label="Upload new version" compact />}
             {isTeam && <DeleteAsset assetId={asset.id} backHref={backHref} />}
           </div>
@@ -458,11 +461,16 @@ export function AssetReview({
                 {replies(c.id).map((r) => (
                   <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} />
                 ))}
-                <Composer taskId={taskId} visibility={tab} people={mentionable} parentId={c.id} assetVersionId={version.id} compact />
+                {!preview && (
+                  <Composer taskId={taskId} visibility={tab} people={mentionable} parentId={c.id} assetVersionId={version.id} compact />
+                )}
               </div>
             </div>
           ))}
         </div>
+        {preview ? (
+          <p className="border-t border-zinc-200 p-3 text-xs text-zinc-500">Preview: the client pins, draws and writes feedback here.</p>
+        ) : (
         <div className="space-y-2 border-t border-zinc-200 p-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {isVideo && (
@@ -509,6 +517,7 @@ export function AssetReview({
             placeholder={tab === "client" && isTeam ? "Reply on the client board…" : "Leave feedback… use @ to mention"}
           />
         </div>
+        )}
       </aside>
     </div>
   );
@@ -529,7 +538,7 @@ function AssetTitle({ asset, editable }: { asset: Asset; editable: boolean }) {
   );
 }
 
-function StatusButtons({ asset, isTeam }: { asset: Asset; isTeam: boolean }) {
+function StatusButtons({ asset, isTeam, preview = false }: { asset: Asset; isTeam: boolean; preview?: boolean }) {
   const [pending, start] = useTransition();
   const set = (s: "in_review" | "changes_requested" | "approved") =>
     start(async () => {
@@ -539,18 +548,18 @@ function StatusButtons({ asset, isTeam }: { asset: Asset; isTeam: boolean }) {
   return (
     <div className="flex gap-1">
       {isTeam && asset.status !== "in_review" && (
-        <button disabled={pending} onClick={() => set("in_review")} className="btn-secondary !py-1.5 text-xs">
+        <button disabled={pending || preview} onClick={() => set("in_review")} className="btn-secondary !py-1.5 text-xs">
           Back to review
         </button>
       )}
       {asset.status !== "changes_requested" && (
-        <button disabled={pending} onClick={() => set("changes_requested")} className="btn-danger !py-1.5 text-xs">
+        <button disabled={pending || preview} onClick={() => set("changes_requested")} className="btn-danger !py-1.5 text-xs">
           Request changes
         </button>
       )}
       {asset.status !== "approved" && (
         <button
-          disabled={pending}
+          disabled={pending || preview}
           onClick={() => set("approved")}
           className="inline-flex items-center rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
         >

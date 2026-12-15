@@ -8,9 +8,10 @@ import { AssetGrid } from "@/components/asset-grid";
 import { AssetUploader } from "@/components/asset-uploader";
 import { ClientTag, PriorityBadge, StatusBadge } from "@/components/badges";
 import { timeAgo } from "@/lib/dates";
+import { CopyLinkButton } from "@/components/copy-link-button";
 
-/** Task body, shared by the full page and the pop-up. */
-export async function TaskDetail({ id }: { id: string }) {
+/** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
+export async function TaskDetail({ id, fullPage = false }: { id: string; fullPage?: boolean }) {
   // Everything the pop-up needs is fetched at once rather than in turn.
   const [me, data, clients, team] = await Promise.all([requireTeam(), loadTask(id), getMyClients(), getTeam()]);
   if (!data) notFound();
@@ -29,6 +30,23 @@ export async function TaskDetail({ id }: { id: string }) {
         <StatusBadge status={task.status} />
         <PriorityBadge priority={task.priority} />
         {task.client_visible && <span className="chip bg-amber-100 text-amber-800">Visible to client</span>}
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {fullPage && <CopyLinkButton path={`/tasks/${task.id}`} />}
+          <a
+            href={`/client-view/${task.client_id}/posts/${task.id}`}
+            className="btn-ghost text-xs"
+            title="See this task exactly as the client sees it"
+          >
+            👁 Client view
+          </a>
+          {task.client_visible && (
+            <CopyLinkButton
+              path={`/portal/posts/${task.id}`}
+              label="Copy client link"
+              title="Link the client can open after signing in with their email"
+            />
+          )}
+        </div>
       </div>
       <TitleEditor task={task} />
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
