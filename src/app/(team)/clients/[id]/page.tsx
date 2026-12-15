@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
-import { requireTeam, getTeam } from "@/lib/auth";
+import { requireTeam, getTeam, getUserId } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchTasks, fetchTasksInRange, readFilters } from "@/lib/queries";
 import { columnFor, monthRange } from "@/lib/calendar";
@@ -14,19 +14,29 @@ import { Avatar, ClientDot } from "@/components/badges";
 import type { Profile } from "@/lib/types";
 
 export default async function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
-  const me = await requireTeam();
   const { id } = await params;
   const sp = await searchParams;
   const view = sp.view === "list" ? "list" : "calendar";
+  const g = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
+  const { base, from, to } = monthRange(g("m"));
+  const field = columnFor(g("date"));
+  const meId = await getUserId();
   const supabase = await createClient();
-  const { data: client } = await supabase.from("clients").select("*").eq("id", id).single();
+  // Fetch the client, its people, the team and the tasks all at once.
+  const [, { data: client }, { data: memberRows }, team, tasks] = await Promise.all([
+    requireTeam(),
+    supabase.from("clients").select("*").eq("id", id).maybeSingle(),
+    supabase
+      .from("client_members")
+      .select("profile:profiles(id,full_name,email,avatar_url,kind,job_role)")
+      .eq("client_id", id),
+    getTeam(),
+    view === "list"
+      ? fetchTasks({ ...readFilters(sp), client: id }, meId)
+      : fetchTasksInRange(field.column, from, to, { client: id, assignee: g("assignee"), meId }),
+  ]);
   if (!client) notFound();
-  const { data: memberRows } = await supabase
-    .from("client_members")
-    .select("profile:profiles(id,full_name,email,avatar_url,kind,job_role)")
-    .eq("client_id", id);
   const members = (memberRows ?? []).map((r) => r.profile as unknown as Profile).filter(Boolean);
-  const team = await getTeam();
 
   const tab = (v: string, label: string) => (
     <Link
@@ -39,8 +49,6 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
   let body: React.ReactNode;
   if (view === "list") {
-    const f = { ...readFilters(sp), client: id };
-    const tasks = await fetchTasks(f, me.id);
     body = (
       <div className="space-y-4">
         <Suspense>
@@ -50,10 +58,6 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       </div>
     );
   } else {
-    const g = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
-    const { base, from, to } = monthRange(g("m"));
-    const field = columnFor(g("date"));
-    const tasks = await fetchTasksInRange(field.column, from, to, { client: id, assignee: g("assignee"), meId: me.id });
     body = (
       <div className="space-y-3">
         <Suspense>

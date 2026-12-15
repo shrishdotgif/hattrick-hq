@@ -11,11 +11,10 @@ import { timeAgo } from "@/lib/dates";
 
 /** Task body, shared by the full page and the pop-up. */
 export async function TaskDetail({ id }: { id: string }) {
-  const me = await requireTeam();
-  const data = await loadTask(id);
+  // Everything the pop-up needs is fetched at once rather than in turn.
+  const [me, data, clients, team] = await Promise.all([requireTeam(), loadTask(id), getMyClients(), getTeam()]);
   if (!data) notFound();
   const { task, comments, assets, commentCounts, captions, clientPeople } = data;
-  const [clients, team] = await Promise.all([getMyClients(), getTeam()]);
   const people = mergePeople(team, clientPeople);
   const byId = new Map(people.map((p) => [p.id, p]));
   const canDelete = me.app_role !== "member" || task.created_by === me.id;

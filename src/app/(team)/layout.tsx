@@ -1,20 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { requireTeam, getMyClients, displayName } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { requireTeam, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { NavLink } from "@/components/nav-link";
 import { Avatar, ClientDot } from "@/components/badges";
 import { signOut } from "@/app/actions/misc";
 
 export default async function TeamLayout({ children, modal }: LayoutProps<"/">) {
-  const me = await requireTeam();
-  const clients = await getMyClients();
-  const supabase = await createClient();
-  const { count: unread } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", me.id)
-    .is("read_at", null);
+  // Fetched side by side instead of one after another.
+  const [me, clients, unread] = await Promise.all([requireTeam(), getMyClients(), getUnreadCount()]);
 
   return (
     <div className="flex min-h-screen">
@@ -55,7 +48,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
         </div>
       </aside>
       <div className="min-w-0 flex-1">
-        <MobileNav unread={unread ?? 0} isAdmin={me.app_role === "admin"} />
+        <MobileNav unread={unread} isAdmin={me.app_role === "admin"} />
         <main className="mx-auto max-w-7xl p-4 md:p-8">{children}</main>
         {modal}
       </div>
