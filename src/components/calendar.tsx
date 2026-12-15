@@ -9,6 +9,7 @@ import {
 import { moveTaskDate } from "@/app/actions/tasks";
 import { statusMeta } from "@/lib/constants";
 import { DATE_FIELDS } from "@/lib/calendar";
+import { ClientMark } from "./badges";
 
 export type CalTask = {
   id: string;
@@ -18,7 +19,7 @@ export type CalTask = {
   platform: string | null;
   content_type: string | null;
   date: string; // yyyy-MM-dd for the chosen field
-  client: { name: string; color: string } | null;
+  client: { id: string; name: string; color: string; logo_key?: string | null } | null;
 };
 
 export function Calendar({
@@ -158,6 +159,7 @@ export function Calendar({
                       <div className="truncate font-medium text-zinc-900">{t.title}</div>
                       <div className="flex items-center gap-1 truncate text-zinc-500">
                         <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${statusMeta(t.status).color.split(" ")[0]}`} />
+                        {showClient && t.client?.logo_key && <ClientMark client={t.client} size={12} />}
                         {showClient && t.client ? t.client.name : [t.content_type, t.platform].filter(Boolean).join(" · ")}
                       </div>
                     </Link>

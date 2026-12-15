@@ -36,7 +36,7 @@ export function TaskTable({ tasks, showClient = true }: { tasks: TaskRow[]; show
                 </div>
               </td>
               {showClient && (
-                <td className="px-3 py-2.5">{t.client && <ClientTag name={t.client.name} color={t.client.color} />}</td>
+                <td className="px-3 py-2.5">{t.client && <ClientTag client={t.client} />}</td>
               )}
               <td className="px-3 py-2.5">
                 {t.assignee ? (

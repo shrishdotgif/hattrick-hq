@@ -24,7 +24,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-500">
         <Link href={`/clients/${task.client_id}`} className="hover:underline">
-          {task.client && <ClientTag name={task.client.name} color={task.client.color} />}
+          {task.client && <ClientTag client={task.client} />}
         </Link>
         <span>/</span>
         <StatusBadge status={task.status} />

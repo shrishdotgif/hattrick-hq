@@ -23,6 +23,7 @@ You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) a
 
 1. Create a project at [supabase.com](https://supabase.com). Pick the region closest to the team (for India, choose **Mumbai**).
 2. Open **SQL Editor**, paste the contents of [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) and click **Run**. It's safe to run again, for example after an update or if an earlier run stopped partway.
+   Then run each later file in `supabase/migrations/` in order (`0002_…`, `0003_…`) the same way. Each one is safe to run again.
 3. In the SQL editor, invite yourself as the first admin:
    ```sql
    insert into public.invites (email, app_role) values ('you@hattrick.in', 'admin');

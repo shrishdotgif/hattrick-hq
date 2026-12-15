@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireTeam, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { NavLink } from "@/components/nav-link";
-import { Avatar, ClientDot } from "@/components/badges";
+import { Avatar, ClientMark } from "@/components/badges";
 import { signOut } from "@/app/actions/misc";
 
 export default async function TeamLayout({ children, modal }: LayoutProps<"/">) {
@@ -28,7 +28,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
             {clients.length === 0 && <p className="px-2.5 text-xs text-zinc-400">No clients assigned yet.</p>}
             {clients.map((c) => (
               <NavLink key={c.id} href={`/clients/${c.id}`}>
-                <ClientDot color={c.color} />
+                <ClientMark client={c} size={c.logo_key ? 18 : 10} />
                 <span className="truncate">{c.name}</span>
               </NavLink>
             ))}

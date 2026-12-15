@@ -6,7 +6,8 @@ import {
 } from "@/app/actions/admin";
 import { CLIENT_COLORS, JOB_ROLES } from "@/lib/constants";
 import type { Client, Profile } from "@/lib/types";
-import { Avatar, ClientDot } from "./badges";
+import { Avatar, ClientDot, ClientMark } from "./badges";
+import { EditClientButton } from "./edit-client-button";
 
 type Invite = { email: string; kind: string; app_role: string; job_role: string | null; client_ids: string[] };
 
@@ -234,21 +235,29 @@ function Clients({
           return (
             <div key={c.id} className={`card p-4 ${c.archived ? "opacity-50" : ""}`}>
               <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={c.color}
-                  onChange={(e) => run(() => updateClientAccount(c.id, { color: e.target.value }))}
-                  className="h-5 w-5 cursor-pointer rounded-full border-0 p-0"
-                />
-                <span className="font-semibold">{c.name}</span>
+                <ClientMark client={c} size={c.logo_key ? 28 : 14} />
+                <span className="min-w-0 truncate font-semibold">{c.name}</span>
+                <EditClientButton client={c} label="Edit" className="ml-auto text-xs text-zinc-500 hover:text-zinc-900" />
                 <button
                   disabled={pending}
                   onClick={() => run(() => updateClientAccount(c.id, { archived: !c.archived }))}
-                  className="ml-auto text-xs text-zinc-400 hover:text-zinc-900"
+                  className="text-xs text-zinc-400 hover:text-zinc-900"
                 >
                   {c.archived ? "Unarchive" : "Archive"}
                 </button>
               </div>
+              {(c.contact_name || c.contact_email || c.website) && (
+                <div className="mt-2 space-y-0.5 text-xs text-zinc-600">
+                  {(c.contact_name || c.contact_email) && (
+                    <div className="truncate">{[c.contact_name, c.contact_email].filter(Boolean).join(" · ")}</div>
+                  )}
+                  {c.website && (
+                    <a href={c.website} target="_blank" rel="noreferrer" className="block truncate text-zinc-500 underline">
+                      {c.website.replace(/^https?:\/\//, "")}
+                    </a>
+                  )}
+                </div>
+              )}
               <div className="mt-3 text-xs text-zinc-500">
                 {team.length === 0 ? "Nobody assigned yet (admins still see it)." : team.map((p) => p.full_name || p.email).join(", ")}
               </div>

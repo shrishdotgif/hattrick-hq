@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMe, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { signOut } from "@/app/actions/misc";
-import { ClientDot } from "@/components/badges";
+import { ClientMark } from "@/components/badges";
 
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
   const [me, clients, unread] = await Promise.all([getMe(), getMyClients(), getUnreadCount()]);
@@ -12,7 +12,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
       <header className="border-b border-zinc-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
           <Link href="/portal" className="flex items-center gap-2 font-semibold">
-            {clients.length === 1 && <ClientDot color={clients[0].color} />}
+            {clients.length === 1 && <ClientMark client={clients[0]} size={clients[0].logo_key ? 28 : 10} />}
             {clients.length === 1 ? clients[0].name : "Your content"}
             <span className="font-normal text-zinc-400">× Hattrick</span>
           </Link>

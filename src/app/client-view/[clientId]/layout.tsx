@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireTeam, displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { ClientDot } from "@/components/badges";
+import { ClientMark } from "@/components/badges";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import type { Profile } from "@/lib/types";
 
@@ -46,7 +46,7 @@ export default async function ClientViewLayout({ children, params }: LayoutProps
       <header className="border-b border-zinc-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
           <Link href={`/client-view/${clientId}`} className="flex items-center gap-2 font-semibold">
-            <ClientDot color={client.color} />
+            <ClientMark client={client} size={client.logo_key ? 28 : 10} />
             {client.name}
             <span className="font-normal text-zinc-400">× Hattrick</span>
           </Link>

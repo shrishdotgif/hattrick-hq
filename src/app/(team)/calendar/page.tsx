@@ -5,7 +5,7 @@ import { fetchTasksInRange } from "@/lib/queries";
 import { columnFor, monthRange } from "@/lib/calendar";
 import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
-import { ClientDot } from "@/components/badges";
+import { ClientMark } from "@/components/badges";
 
 export default async function CalendarPage({ searchParams }: PageProps<"/calendar">) {
   const meId = await getUserId();
@@ -30,7 +30,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
       <div className="flex flex-wrap gap-3">
         {clients.map((c) => (
           <span key={c.id} className="inline-flex items-center gap-1.5 text-xs text-zinc-600">
-            <ClientDot color={c.color} /> {c.name}
+            <ClientMark client={c} size={c.logo_key ? 16 : 10} /> {c.name}
           </span>
         ))}
       </div>

@@ -11,15 +11,40 @@ export function PriorityBadge({ priority }: { priority: string }) {
   return <span className={`chip ${m.color}`}>{m.label}</span>;
 }
 
-export function ClientDot({ color, className = "" }: { color: string; className?: string }) {
-  return <span className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${className}`} style={{ background: color }} />;
+export function ClientDot({ color, className = "", style }: { color: string; className?: string; style?: React.CSSProperties }) {
+  return <span className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${className}`} style={{ background: color, ...style }} />;
 }
 
-export function ClientTag({ name, color }: { name: string; color: string }) {
+type ClientLike = { id: string; name?: string; color: string; logo_key?: string | null };
+
+/** Where a client's logo is served from. The file name in the query string changes with each upload, so browsers pick up a new logo straight away. */
+export function clientLogoUrl(c: { id: string; logo_key?: string | null }) {
+  if (!c.logo_key) return null;
+  return `/api/client-logo/${c.id}?v=${encodeURIComponent(c.logo_key.split("/").pop() ?? "")}`;
+}
+
+/** The client's logo when it has one, otherwise its colour dot. */
+export function ClientMark({ client, size = 10, className = "" }: { client: ClientLike; size?: number; className?: string }) {
+  const src = clientLogoUrl(client);
+  if (!src) return <ClientDot color={client.color} className={className} {...(size !== 10 ? { style: { width: size, height: size } } : {})} />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={client.name ?? ""}
+      width={size}
+      height={size}
+      className={`inline-block shrink-0 rounded-full bg-white object-cover ${className}`}
+      style={{ width: size, height: size, boxShadow: `0 0 0 1.5px ${client.color}` }}
+    />
+  );
+}
+
+export function ClientTag({ client }: { client: ClientLike & { name: string } }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-zinc-700">
-      <ClientDot color={color} />
-      {name}
+      <ClientMark client={client} size={client.logo_key ? 16 : 10} />
+      {client.name}
     </span>
   );
 }

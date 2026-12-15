@@ -3,7 +3,7 @@ import { addDays, format } from "date-fns";
 import { requireTeam, getUserId, displayName } from "@/lib/auth";
 import { fetchTasks, fetchTasksInRange } from "@/lib/queries";
 import { TaskTable } from "@/components/task-table";
-import { ClientDot, StatusBadge } from "@/components/badges";
+import { ClientMark, StatusBadge } from "@/components/badges";
 import { fmtDate, isOverdue } from "@/lib/dates";
 
 export default async function Home() {
@@ -63,7 +63,7 @@ export default async function Home() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{t.title}</div>
                   <div className="flex items-center gap-1.5 text-xs text-zinc-500">
-                    {t.client && <ClientDot color={t.client.color} />}
+                    {t.client && <ClientMark client={t.client} size={t.client.logo_key ? 14 : 10} />}
                     {t.client?.name} {t.platform && `· ${t.platform}`}
                   </div>
                 </div>

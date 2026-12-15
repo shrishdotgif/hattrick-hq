@@ -10,8 +10,9 @@ import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
 import { TaskFilters } from "@/components/task-filters";
 import { TaskTable } from "@/components/task-table";
-import { Avatar, ClientDot } from "@/components/badges";
-import type { Profile } from "@/lib/types";
+import { Avatar, ClientMark } from "@/components/badges";
+import { EditClientButton } from "@/components/edit-client-button";
+import type { Client, Profile } from "@/lib/types";
 
 export default async function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
   const { id } = await params;
@@ -23,7 +24,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const meId = await getUserId();
   const supabase = await createClient();
   // Fetch the client, its people, the team and the tasks all at once.
-  const [, { data: client }, { data: memberRows }, team, tasks] = await Promise.all([
+  const [me, { data: client }, { data: memberRows }, team, tasks] = await Promise.all([
     requireTeam(),
     supabase.from("clients").select("*").eq("id", id).maybeSingle(),
     supabase
@@ -89,7 +90,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <ClientDot color={client.color} className="!h-4 !w-4" />
+        <ClientMark client={client} size={client.logo_key ? 36 : 16} />
         <h1 className="page-title">{client.name}</h1>
         <div className="flex -space-x-1.5">
           {members.map((m) => (
@@ -103,6 +104,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             {tab("calendar", "Calendar")}
             {tab("list", "Tasks")}
           </div>
+          {me.app_role === "admin" && <EditClientButton client={client as Client} />}
           <Link href={`/client-view/${id}`} className="btn-secondary" title="See this client's dashboard and calendar as they see it">
             👁 Client view
           </Link>
