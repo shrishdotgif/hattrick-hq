@@ -10,6 +10,10 @@ function s3() {
       region: process.env.S3_REGION || "auto",
       endpoint: process.env.S3_ENDPOINT,
       forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+      // Newer AWS SDKs put a checksum of an empty body into presigned upload links,
+      // which R2 then rejects for every real file. Only add checksums when required.
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
       credentials: {
         accessKeyId: process.env.S3_ACCESS_KEY_ID!,
         secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,

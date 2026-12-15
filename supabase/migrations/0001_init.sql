@@ -1,5 +1,7 @@
 -- Hattrick HQ: schema, access rules (RLS) and triggers.
--- Run once in the Supabase SQL editor (or `supabase db push`).
+-- Paste into the Supabase SQL editor and click Run (or `supabase db push`).
+-- Safe to run again: it skips what already exists and refreshes policies,
+-- functions, triggers and permissions.
 
 create extension if not exists pgcrypto;
 
@@ -7,7 +9,7 @@ create extension if not exists pgcrypto;
 -- Tables
 -- ---------------------------------------------------------------------------
 
-create table public.clients (
+create table if not exists public.clients (
   id          uuid primary key default gen_random_uuid(),
   name        text not null,
   color       text not null default '#6366f1',
@@ -16,7 +18,7 @@ create table public.clients (
 );
 
 -- One row per signed-in person. kind = 'team' (Hattrick staff) or 'client'.
-create table public.profiles (
+create table if not exists public.profiles (
   id          uuid primary key references auth.users (id) on delete cascade,
   email       text not null,
   full_name   text,
@@ -28,14 +30,14 @@ create table public.profiles (
 );
 
 -- Who can see which client. Applies to team members and client users alike.
-create table public.client_members (
+create table if not exists public.client_members (
   client_id  uuid not null references public.clients (id) on delete cascade,
   user_id    uuid not null references public.profiles (id) on delete cascade,
   primary key (client_id, user_id)
 );
 
 -- Only invited emails can sign in (except the very first user, who becomes admin).
-create table public.invites (
+create table if not exists public.invites (
   email       text primary key,
   kind        text not null default 'team' check (kind in ('team', 'client')),
   app_role    text not null default 'member' check (app_role in ('admin', 'manager', 'member')),
@@ -45,7 +47,7 @@ create table public.invites (
   created_at  timestamptz not null default now()
 );
 
-create table public.tasks (
+create table if not exists public.tasks (
   id             uuid primary key default gen_random_uuid(),
   client_id      uuid not null references public.clients (id) on delete cascade,
   title          text not null,
@@ -67,21 +69,21 @@ create table public.tasks (
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now()
 );
-create index tasks_client_idx on public.tasks (client_id);
-create index tasks_assignee_idx on public.tasks (assignee_id);
-create index tasks_publish_idx on public.tasks (publish_date);
-create index tasks_deadline_idx on public.tasks (deadline);
+create index if not exists tasks_client_idx on public.tasks (client_id);
+create index if not exists tasks_assignee_idx on public.tasks (assignee_id);
+create index if not exists tasks_publish_idx on public.tasks (publish_date);
+create index if not exists tasks_deadline_idx on public.tasks (deadline);
 
-create table public.caption_versions (
+create table if not exists public.caption_versions (
   id          uuid primary key default gen_random_uuid(),
   task_id     uuid not null references public.tasks (id) on delete cascade,
   body        text not null,
   created_by  uuid references public.profiles (id) on delete set null,
   created_at  timestamptz not null default now()
 );
-create index caption_versions_task_idx on public.caption_versions (task_id);
+create index if not exists caption_versions_task_idx on public.caption_versions (task_id);
 
-create table public.assets (
+create table if not exists public.assets (
   id          uuid primary key default gen_random_uuid(),
   task_id     uuid not null references public.tasks (id) on delete cascade,
   title       text not null,
@@ -90,9 +92,9 @@ create table public.assets (
   created_by  uuid references public.profiles (id) on delete set null,
   created_at  timestamptz not null default now()
 );
-create index assets_task_idx on public.assets (task_id);
+create index if not exists assets_task_idx on public.assets (task_id);
 
-create table public.asset_versions (
+create table if not exists public.asset_versions (
   id           uuid primary key default gen_random_uuid(),
   asset_id     uuid not null references public.assets (id) on delete cascade,
   version      int not null,
@@ -105,7 +107,7 @@ create table public.asset_versions (
   unique (asset_id, version)
 );
 
-create table public.comments (
+create table if not exists public.comments (
   id                uuid primary key default gen_random_uuid(),
   task_id           uuid not null references public.tasks (id) on delete cascade,
   asset_version_id  uuid references public.asset_versions (id) on delete cascade,
@@ -121,10 +123,10 @@ create table public.comments (
   resolved          boolean not null default false,
   created_at        timestamptz not null default now()
 );
-create index comments_task_idx on public.comments (task_id);
-create index comments_asset_version_idx on public.comments (asset_version_id);
+create index if not exists comments_task_idx on public.comments (task_id);
+create index if not exists comments_asset_version_idx on public.comments (asset_version_id);
 
-create table public.notifications (
+create table if not exists public.notifications (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null references public.profiles (id) on delete cascade,
   actor_id    uuid references public.profiles (id) on delete set null,
@@ -136,7 +138,18 @@ create table public.notifications (
   read_at     timestamptz,
   created_at  timestamptz not null default now()
 );
-create index notifications_user_idx on public.notifications (user_id, read_at);
+create index if not exists notifications_user_idx on public.notifications (user_id, read_at);
+
+-- ---------------------------------------------------------------------------
+-- Data API access. Since 2026 Supabase no longer grants these automatically on
+-- new tables, and without them every query from the app fails with
+-- "permission denied". Row level security below still decides which rows
+-- each person can see.
+-- ---------------------------------------------------------------------------
+
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+revoke all on all tables in schema public from anon;
 
 -- ---------------------------------------------------------------------------
 -- Helper functions (security definer so policies can call them without recursion)
@@ -206,20 +219,26 @@ alter table public.comments         enable row level security;
 alter table public.notifications    enable row level security;
 
 -- clients
+drop policy if exists clients_select on public.clients;
 create policy clients_select on public.clients for select using (public.has_client_access(id));
+drop policy if exists clients_admin_all on public.clients;
 create policy clients_admin_all on public.clients for all using (public.is_admin()) with check (public.is_admin());
 
 -- profiles: team sees everyone on the team plus client users of their clients;
 -- client users see themselves and the people on their own clients.
+drop policy if exists profiles_select on public.profiles;
 create policy profiles_select on public.profiles for select using (
   id = auth.uid()
   or public.is_admin()
   or (public.is_team() and kind = 'team')
   or public.shares_client_with(id)
 );
+drop policy if exists profiles_update_self on public.profiles;
 create policy profiles_update_self on public.profiles for update using (id = auth.uid())
   with check (id = auth.uid());
+drop policy if exists profiles_admin_update on public.profiles;
 create policy profiles_admin_update on public.profiles for update using (public.is_admin()) with check (public.is_admin());
+drop policy if exists profiles_admin_delete on public.profiles;
 create policy profiles_admin_delete on public.profiles for delete using (public.is_admin());
 
 -- Members cannot promote themselves: only admins may change kind/app_role.
@@ -233,71 +252,94 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists profiles_guard on public.profiles;
 create trigger profiles_guard before update on public.profiles
   for each row execute function public.guard_profile_update();
 
 -- client_members
+drop policy if exists client_members_select on public.client_members;
 create policy client_members_select on public.client_members for select using (
   user_id = auth.uid() or public.is_admin() or (public.is_team() and public.has_client_access(client_id))
 );
+drop policy if exists client_members_admin_all on public.client_members;
 create policy client_members_admin_all on public.client_members for all using (public.is_admin()) with check (public.is_admin());
 
 -- invites
+drop policy if exists invites_admin_all on public.invites;
 create policy invites_admin_all on public.invites for all using (public.is_admin()) with check (public.is_admin());
 
 -- tasks
+drop policy if exists tasks_select on public.tasks;
 create policy tasks_select on public.tasks for select using (
   public.has_client_access(client_id) and (public.is_team() or client_visible)
 );
+drop policy if exists tasks_insert on public.tasks;
 create policy tasks_insert on public.tasks for insert with check (
   public.is_team() and public.has_client_access(client_id)
 );
+drop policy if exists tasks_update on public.tasks;
 create policy tasks_update on public.tasks for update using (
   public.is_team() and public.has_client_access(client_id)
 ) with check (public.is_team() and public.has_client_access(client_id));
+drop policy if exists tasks_delete on public.tasks;
 create policy tasks_delete on public.tasks for delete using (
   public.has_client_access(client_id) and (public.is_manager() or created_by = auth.uid())
 );
 
 -- caption versions (written by trigger)
+drop policy if exists caption_versions_select on public.caption_versions;
 create policy caption_versions_select on public.caption_versions for select using (public.can_see_task(task_id));
 
 -- assets
+drop policy if exists assets_select on public.assets;
 create policy assets_select on public.assets for select using (public.can_see_task(task_id));
+drop policy if exists assets_insert on public.assets;
 create policy assets_insert on public.assets for insert with check (public.can_edit_task(task_id));
+drop policy if exists assets_update on public.assets;
 create policy assets_update on public.assets for update using (public.can_edit_task(task_id))
   with check (public.can_edit_task(task_id));
+drop policy if exists assets_delete on public.assets;
 create policy assets_delete on public.assets for delete using (public.can_edit_task(task_id));
 
 -- asset versions
+drop policy if exists asset_versions_select on public.asset_versions;
 create policy asset_versions_select on public.asset_versions for select using (
   exists (select 1 from assets a where a.id = asset_id and public.can_see_task(a.task_id))
 );
+drop policy if exists asset_versions_insert on public.asset_versions;
 create policy asset_versions_insert on public.asset_versions for insert with check (
   exists (select 1 from assets a where a.id = asset_id and public.can_edit_task(a.task_id))
 );
+drop policy if exists asset_versions_delete on public.asset_versions;
 create policy asset_versions_delete on public.asset_versions for delete using (
   exists (select 1 from assets a where a.id = asset_id and public.can_edit_task(a.task_id))
 );
 
 -- comments: team sees internal + client comments; clients only see the client board.
+drop policy if exists comments_select on public.comments;
 create policy comments_select on public.comments for select using (
   public.can_see_task(task_id) and (public.is_team() or visibility = 'client')
 );
+drop policy if exists comments_insert on public.comments;
 create policy comments_insert on public.comments for insert with check (
   author_id = auth.uid()
   and public.can_see_task(task_id)
   and (public.is_team() or visibility = 'client')
 );
+drop policy if exists comments_update on public.comments;
 create policy comments_update on public.comments for update using (
   public.can_see_task(task_id) and (author_id = auth.uid() or public.is_team())
 ) with check (public.can_see_task(task_id) and (public.is_team() or visibility = 'client'));
+drop policy if exists comments_delete on public.comments;
 create policy comments_delete on public.comments for delete using (author_id = auth.uid() or public.is_admin());
 
 -- notifications
+drop policy if exists notifications_select on public.notifications;
 create policy notifications_select on public.notifications for select using (user_id = auth.uid());
+drop policy if exists notifications_update on public.notifications;
 create policy notifications_update on public.notifications for update using (user_id = auth.uid())
   with check (user_id = auth.uid());
+drop policy if exists notifications_delete on public.notifications;
 create policy notifications_delete on public.notifications for delete using (user_id = auth.uid());
 
 -- ---------------------------------------------------------------------------
@@ -339,6 +381,7 @@ begin
   return new;
 end $$;
 
+drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
@@ -349,6 +392,7 @@ begin
   new.updated_at := now();
   return new;
 end $$;
+drop trigger if exists tasks_touch on public.tasks;
 create trigger tasks_touch before update on public.tasks
   for each row execute function public.task_before_update();
 
@@ -361,6 +405,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists tasks_caption_history on public.tasks;
 create trigger tasks_caption_history after insert or update of caption on public.tasks
   for each row execute function public.task_caption_history();
 
@@ -375,6 +420,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists tasks_assignment_notify on public.tasks;
 create trigger tasks_assignment_notify after insert or update of assignee_id on public.tasks
   for each row execute function public.task_assignment_notify();
 
@@ -419,6 +465,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists comments_notify on public.comments;
 create trigger comments_notify after insert on public.comments
   for each row execute function public.comment_notify();
 
