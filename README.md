@@ -21,14 +21,14 @@ You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) a
 ### 1. Supabase (database and login)
 
 1. Create a project at [supabase.com](https://supabase.com). Pick the region closest to the team (for India, choose **Mumbai**).
-2. Open **SQL Editor**, paste the contents of [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) and click **Run**.
+2. Open **SQL Editor**, paste the contents of [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) and click **Run**. It's safe to run again, for example after an update or if an earlier run stopped partway.
 3. In the SQL editor, invite yourself as the first admin:
    ```sql
    insert into public.invites (email, app_role) values ('you@hattrick.in', 'admin');
    ```
 4. **Authentication → URL Configuration**
    - Site URL: `https://hq.yourdomain.com`
-   - Redirect URLs: `https://hq.yourdomain.com/**`
+   - Redirect URLs: `https://hq.yourdomain.com/**`, plus your Vercel address (for example `https://your-project.vercel.app/**`) if you also sign in there
 5. **Authentication → Sign In / Providers → Google**: turn it on.
    - In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), go to **Create credentials → OAuth client ID → Web application**.
    - Authorised redirect URI: the *Callback URL* that Supabase shows on the Google provider screen (`https://YOUR-PROJECT.supabase.co/auth/v1/callback`).
@@ -52,6 +52,7 @@ You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) a
      }
    ]
    ```
+   If you also use the app on its `*.vercel.app` address, add that address to `AllowedOrigins` too, or uploads from there will fail.
 
 Files upload straight from the browser to R2, so large videos don't pass through the server. They're served through short-lived signed links, and only to people who can see the task.
 

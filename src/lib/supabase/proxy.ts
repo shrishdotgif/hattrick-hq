@@ -4,6 +4,16 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC_PATHS = ["/login", "/auth"];
 
 export async function updateSession(request: NextRequest) {
+  // If the Supabase redirect allow-list doesn't match this URL exactly, Supabase
+  // falls back to the Site URL and the sign-in code lands on the wrong page.
+  // Hand it to the callback so the sign-in still completes.
+  const code = request.nextUrl.searchParams.get("code");
+  if ((code || request.nextUrl.searchParams.get("error_description")) && !request.nextUrl.pathname.startsWith("/auth")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/auth/callback";
+    return NextResponse.redirect(url);
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
