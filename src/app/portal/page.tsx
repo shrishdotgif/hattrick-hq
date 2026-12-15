@@ -9,12 +9,12 @@ import { StatusBadge } from "@/components/badges";
 import { fmtDate } from "@/lib/dates";
 
 export default async function PortalHome({ searchParams }: PageProps<"/portal">) {
-  const me = await getMe();
   const sp = await searchParams;
   const m = typeof sp.m === "string" ? sp.m : undefined;
-  const clients = await getMyClients();
   const { base, from, to } = monthRange(m);
-  const [tasks, awaiting] = await Promise.all([
+  const me = await getMe();
+  const [clients, tasks, awaiting] = await Promise.all([
+    getMyClients(),
     fetchTasksInRange("publish_date", from, to, { clientVisibleOnly: true }),
     fetchTasks({ status: "client_review", sort: "publish" }, me.id, { clientVisibleOnly: true }),
   ]);

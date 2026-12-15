@@ -9,12 +9,11 @@ import { ClientDecision } from "@/components/client-decision";
 import { fmtDate } from "@/lib/dates";
 
 export default async function PortalPost({ params }: PageProps<"/portal/posts/[id]">) {
-  const me = await getMe();
   const { id } = await params;
-  const data = await loadTask(id);
+  // RLS limits the team list to people on this client.
+  const [me, data, team] = await Promise.all([getMe(), loadTask(id), getTeam()]);
   if (!data) notFound();
   const { task, comments, assets, commentCounts, clientPeople } = data;
-  const team = await getTeam(); // RLS limits this to people on this client
   const people = mergePeople(team, clientPeople);
   return (
     <div className="space-y-5">

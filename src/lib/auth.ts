@@ -4,14 +4,23 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Client, Profile } from "@/lib/types";
 
+/**
+ * Signed-in user's id, read from the verified sign-in token. With Supabase's
+ * signing keys this is checked locally, so it costs no network round trip.
+ */
+export const getUserId = cache(async (): Promise<string> => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const id = data?.claims?.sub;
+  if (!id) redirect("/login");
+  return id;
+});
+
 /** Current user's profile, or redirect to /login. Cached per request. */
 export const getMe = cache(async (): Promise<Profile> => {
+  const id = await getUserId();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).single();
+  const { data: profile } = await supabase.from("profiles").select("*").eq("id", id).single();
   if (!profile) redirect("/login?error=no_profile");
   return profile as Profile;
 });
@@ -46,3 +55,15 @@ export function displayName(p: Pick<Profile, "full_name" | "email"> | null | und
   if (!p) return "Hattrick team";
   return p.full_name || p.email.split("@")[0];
 }
+
+/** Unread notification count for the signed-in user. */
+export const getUnreadCount = cache(async (): Promise<number> => {
+  const id = await getUserId();
+  const supabase = await createClient();
+  const { count } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", id)
+    .is("read_at", null);
+  return count ?? 0;
+});

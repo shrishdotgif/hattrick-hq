@@ -1,20 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getMe, getMyClients, displayName } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { getMe, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { signOut } from "@/app/actions/misc";
 import { ClientDot } from "@/components/badges";
 
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
-  const me = await getMe();
+  const [me, clients, unread] = await Promise.all([getMe(), getMyClients(), getUnreadCount()]);
   if (me.kind !== "client") redirect("/");
-  const clients = await getMyClients();
-  const supabase = await createClient();
-  const { count: unread } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", me.id)
-    .is("read_at", null);
   return (
     <div className="min-h-screen">
       <header className="border-b border-zinc-200 bg-white">

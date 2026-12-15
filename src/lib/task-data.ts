@@ -8,19 +8,23 @@ export type AssetWithLatest = Asset & { latest: AssetVersion | null; versions: n
 /** Everything the task / post pages need. RLS decides what the viewer may see. */
 export async function loadTask(id: string) {
   const supabase = await createClient();
-  const { data: task } = await supabase.from("tasks").select(TASK_SELECT).eq("id", id).maybeSingle();
-  if (!task) return null;
-  const t = task as unknown as TaskRow;
-
-  const [{ data: comments }, { data: assets }, { data: captions }, { data: members }] = await Promise.all([
+  // One round of requests: the client's people come embedded with the task.
+  const [{ data: task }, { data: comments }, { data: assets }, { data: captions }] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select(`${TASK_SELECT}, team_client:clients(client_members(profile:profiles(id,full_name,email,avatar_url,kind,job_role,app_role)))`)
+      .eq("id", id)
+      .maybeSingle(),
     supabase.from("comments").select("*").eq("task_id", id).order("created_at"),
     supabase.from("assets").select("*, asset_versions(*)").eq("task_id", id).order("created_at"),
     supabase.from("caption_versions").select("*").eq("task_id", id).order("created_at", { ascending: false }).limit(20),
-    supabase
-      .from("client_members")
-      .select("profile:profiles(id,full_name,email,avatar_url,kind,job_role,app_role)")
-      .eq("client_id", t.client_id),
   ]);
+  if (!task) return null;
+  const { team_client, ...taskRow } = task as unknown as TaskRow & {
+    team_client: { client_members: { profile: Profile | null }[] } | null;
+  };
+  const t = taskRow as TaskRow;
+  const members = team_client?.client_members ?? [];
 
   const assetList: AssetWithLatest[] = (assets ?? []).map((a) => {
     const versions = ((a.asset_versions ?? []) as AssetVersion[]).sort((x, y) => y.version - x.version);
@@ -39,7 +43,7 @@ export async function loadTask(id: string) {
     if (aid) commentCounts[aid] = (commentCounts[aid] ?? 0) + 1;
   }
 
-  const clientPeople = (members ?? []).map((m) => m.profile as unknown as Profile).filter(Boolean);
+  const clientPeople = members.map((m) => m.profile).filter((p): p is Profile => !!p);
   return {
     task: t,
     comments: allComments.filter((c) => !c.asset_version_id),
