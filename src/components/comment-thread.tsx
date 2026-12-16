@@ -7,6 +7,7 @@ import { timeAgo } from "@/lib/dates";
 import { Avatar } from "./badges";
 import { MentionInput, encodeMentions } from "./mention-input";
 import { RichBody } from "./rich-body";
+import { CornerDownRight, Eye, Lock, MessageSquare, SmilePlus } from "lucide-react";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role" | "kind">;
 type Me = Pick<Profile, "id" | "kind"> & { role?: Profile["role"] };
@@ -56,30 +57,33 @@ export function CommentThread({
   return (
     <div>
       {canChooseVisibility && (
-        <div className="mb-4 flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
+        <div className="seg mb-4 flex w-full">
           {(["internal", "client"] as const).map((v) => (
-            <button
-              key={v}
-              onClick={() => setTab(v)}
-              className={`flex-1 rounded-md px-3 py-1.5 font-medium ${tab === v ? "bg-white shadow-sm" : "text-zinc-500"}`}
-            >
-              {v === "internal" ? "Internal comments" : "Client board"}
-              <span className="ml-1.5 text-xs text-zinc-400">{comments.filter((c) => c.visibility === v).length}</span>
+            <button key={v} onClick={() => setTab(v)} data-active={tab === v} className="seg-item flex-1">
+              {v === "internal" ? <Lock className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              {v === "internal" ? "Internal" : "Client board"}
+              <span className="count bg-zinc-900/5 text-zinc-500">{comments.filter((c) => c.visibility === v).length}</span>
             </button>
           ))}
         </div>
       )}
       {tab === "client" && canChooseVisibility && (
-        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          The client can see everything on this board.
+        <p className="mb-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 ring-1 ring-amber-600/15 ring-inset">
+          <Eye className="h-3.5 w-3.5 shrink-0" /> The client can see everything on this board.
         </p>
       )}
       <div className="space-y-4">
-        {roots.length === 0 && <p className="text-sm text-zinc-400">No comments yet.</p>}
+        {roots.length === 0 && (
+          <div className="flex flex-col items-center py-6 text-center">
+            <MessageSquare className="mb-2 h-5 w-5 text-zinc-300" />
+            <p className="text-sm font-medium text-zinc-700">No comments yet</p>
+            {!readOnly && <p className="text-xs text-zinc-500">Start the conversation below. Use @ to mention someone.</p>}
+          </div>
+        )}
         {roots.map((c) => (
           <div key={c.id}>
             <CommentItem c={c} author={byId.get(c.author_id)} me={me} canDeleteOthers={canDeleteOthers} people={mentionable} byId={byId} readOnly={readOnly} />
-            <div className="ml-9 mt-2 space-y-2 border-l border-zinc-100 pl-3">
+            <div className="ml-[22px] mt-1 space-y-1 border-l-2 border-zinc-100 pl-4">
               {replies(c.id).map((r) => (
                 <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} canDeleteOthers={canDeleteOthers} people={mentionable} byId={byId} readOnly={readOnly} />
               ))}
@@ -89,9 +93,9 @@ export function CommentThread({
         ))}
       </div>
       {readOnly ? (
-        <p className="mt-5 rounded-lg bg-zinc-100 px-3 py-2 text-xs text-zinc-500">Preview: the client writes comments here.</p>
+        <p className="mt-5 rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-500 ring-1 ring-zinc-200/60 ring-inset">Preview: the client writes comments here.</p>
       ) : (
-        <div className="mt-5">
+        <div className="mt-5 border-t border-zinc-100 pt-4">
           <Composer taskId={taskId} visibility={tab} people={mentionable} />
         </div>
       )}
@@ -152,13 +156,13 @@ export function CommentItem({
   return (
     <div
       onClick={onClick}
-      className={`group flex gap-2.5 rounded-lg p-1.5 ${onClick ? "cursor-pointer hover:bg-zinc-50" : ""} ${active ? "bg-indigo-50/60 ring-1 ring-indigo-200" : ""} ${c.resolved ? "opacity-50" : ""}`}
+      className={`group flex gap-3 rounded-lg p-2 transition ${onClick ? "cursor-pointer hover:bg-zinc-50" : ""} ${active ? "bg-brand-50/70 ring-1 ring-brand-200" : ""} ${c.resolved ? "opacity-50" : ""}`}
     >
-      <Avatar profile={author ?? null} size={26} />
-      <div className="min-w-0 flex-1">
+      <Avatar profile={author ?? null} size={28} />
+      <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex flex-wrap items-center gap-x-2 text-xs">
           <span className="font-semibold text-zinc-900">{name}</span>
-          {author?.kind === "client" && <span className="chip bg-amber-100 text-amber-800">Client</span>}
+          {author?.kind === "client" && <span className="chip bg-amber-50 px-1.5 py-0 text-[10px] text-amber-800 ring-amber-600/20">Client</span>}
           {extra}
           <span className="text-zinc-400">
             {timeAgo(c.created_at)}
@@ -196,7 +200,7 @@ export function CommentItem({
               {canDelete && (
                 <button
                   disabled={pending}
-                  className="text-zinc-500 hover:text-red-600"
+                  className="text-zinc-500 hover:text-rose-600"
                   onClick={(e) => {
                     e.stopPropagation();
                     if (confirm("Delete this comment?")) run(() => deleteComment(c.id));
@@ -212,10 +216,10 @@ export function CommentItem({
           <div className="mt-1 space-y-2" onClick={(e) => e.stopPropagation()}>
             <MentionInput value={draft} onChange={setDraft} onPick={(p) => setPicked((x) => [...x, p])} people={people} onSubmit={save} autoFocus />
             <div className="flex items-center gap-2">
-              <button onClick={save} disabled={pending || !draft.trim()} className="btn !py-1.5">
+              <button onClick={save} disabled={pending || !draft.trim()} className="btn btn-sm">
                 {pending ? "Saving…" : "Save"}
               </button>
-              <button onClick={() => setEditing(false)} className="btn-ghost">
+              <button onClick={() => setEditing(false)} className="btn-ghost btn-sm">
                 Cancel
               </button>
             </div>
@@ -224,7 +228,7 @@ export function CommentItem({
           <RichBody body={c.body} />
         )}
         <Reactions c={c} me={me} byId={byId} readOnly={readOnly} />
-        {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+        {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
       </div>
     </div>
   );
@@ -268,7 +272,7 @@ function Reactions({ c, me, byId, readOnly }: { c: Comment; me: Me; byId?: Map<s
             disabled={readOnly || pending}
             onClick={() => toggle(emoji)}
             title={`${users.map(nameOf).join(", ")} reacted with ${emoji}`}
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${minePick ? "border-blue-300 bg-blue-50 text-blue-900" : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"}`}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums transition ${minePick ? "border-brand-200 bg-brand-50 text-brand-800" : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:bg-zinc-50"}`}
           >
             <span>{emoji}</span>
             <span>{users.length}</span>
@@ -282,21 +286,21 @@ function Reactions({ c, me, byId, readOnly }: { c: Comment; me: Me; byId?: Map<s
             onClick={() => setOpen((o) => !o)}
             aria-label="Add reaction"
             title="Add reaction"
-            className={`rounded-full border border-zinc-200 px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 ${groups.size ? "" : "hidden group-hover:inline-block"} ${open ? "!inline-block" : ""}`}
+            className={`items-center rounded-full border border-zinc-200 bg-white px-1.5 py-0.5 text-zinc-500 transition hover:bg-zinc-50 hover:text-zinc-900 ${groups.size ? "inline-flex" : "hidden group-hover:inline-flex"} ${open ? "!inline-flex" : ""}`}
           >
-            ☺+
+            <SmilePlus className="h-3.5 w-3.5" />
           </button>
           {open && (
-            <div className="absolute left-0 z-30 mt-1 w-[19rem] rounded-lg border border-zinc-200 bg-white p-2 shadow-lg">
+            <div className="absolute left-0 z-30 mt-1 w-[19rem] rounded-xl border border-zinc-200 bg-white p-2 shadow-pop">
               <div className="flex flex-wrap gap-1">
                 {(more ? [...QUICK_EMOJI, ...MORE_EMOJI] : QUICK_EMOJI).map((e) => (
-                  <button key={e} type="button" onClick={() => toggle(e)} className="rounded p-1 text-lg hover:bg-zinc-100" aria-label={`React with ${e}`}>
+                  <button key={e} type="button" onClick={() => toggle(e)} className="rounded-lg p-1 text-lg transition hover:scale-110 hover:bg-zinc-100" aria-label={`React with ${e}`}>
                     {e}
                   </button>
                 ))}
               </div>
               {!more && (
-                <button type="button" onClick={() => setMore(true)} className="mt-1 text-xs text-zinc-500 hover:text-zinc-900">
+                <button type="button" onClick={() => setMore(true)} className="mt-1 px-1 text-xs font-medium text-zinc-500 hover:text-zinc-900">
                   More emoji
                 </button>
               )}
@@ -359,25 +363,28 @@ export function Composer({
 
   if (!open) {
     return (
-      <button onClick={() => setOpen(true)} className="text-xs font-medium text-zinc-500 hover:text-zinc-900">
-        Reply
+      <button onClick={() => setOpen(true)} className="ml-2 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900">
+        <CornerDownRight className="h-3 w-3" /> Reply
       </button>
     );
   }
   return (
     <div className="space-y-2">
       <MentionInput value={body} onChange={setBody} onPick={(p) => setPicked((x) => [...x, p])} people={people} onSubmit={submit} autoFocus={compact} placeholder={placeholder} />
-      <div className="flex items-center gap-2">
-        <button onClick={submit} disabled={pending || !body.trim()} className="btn">
+      <div className="flex flex-wrap items-center gap-2">
+        <button onClick={submit} disabled={pending || !body.trim()} className={`btn ${compact ? "btn-sm" : ""}`}>
           {pending ? "Posting…" : parentId ? "Reply" : "Comment"}
         </button>
         {compact && (
-          <button onClick={() => setOpen(false)} className="btn-ghost">
+          <button onClick={() => setOpen(false)} className="btn-ghost btn-sm">
             Cancel
           </button>
         )}
-        <span className="text-xs text-zinc-400">⌘/Ctrl + Enter to send</span>
-        {error && <span className="text-xs text-red-600">{error}</span>}
+        <span className="hidden text-xs text-zinc-400 sm:inline">
+          <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 font-sans text-[10px]">⌘</kbd> +{" "}
+          <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 font-sans text-[10px]">Enter</kbd> to send
+        </span>
+        {error && <span className="text-xs text-rose-600">{error}</span>}
       </div>
     </div>
   );

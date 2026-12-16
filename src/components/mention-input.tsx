@@ -111,7 +111,7 @@ export function MentionInput({
         onBlur={() => setTimeout(() => setQuery(null), 150)}
       />
       {matches.length > 0 && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-lg">
+        <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-zinc-200 bg-white p-1 shadow-pop">
           {matches.map((p, i) => (
             <button
               type="button"
@@ -120,7 +120,7 @@ export function MentionInput({
                 e.preventDefault();
                 pick(p);
               }}
-              className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${i === active ? "bg-zinc-100" : ""}`}
+              className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm ${i === active ? "bg-brand-50 text-brand-900" : ""}`}
             >
               <Avatar profile={p} size={20} />
               <span className="font-medium">{name(p)}</span>

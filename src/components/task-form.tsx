@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Check, Send, Trash2 } from "lucide-react";
 import { createTask, deleteTask, updateTask } from "@/app/actions/tasks";
 import { PRIORITIES, statusesFor } from "@/lib/constants";
 import type { Client, ClientFieldSetup, CustomValue, Profile, Task, TaskField, TaskOption } from "@/lib/types";
@@ -83,18 +84,18 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
   }
 
   return (
-    <form action={onSubmit} onChange={() => setDirty(true)} className="space-y-4">
+    <form action={onSubmit} onChange={() => setDirty(true)} className="space-y-5">
       {!task && (
         <div>
           <label className="label">Title</label>
-          <input name="title" required autoFocus className="input" placeholder="e.g. Diwali carousel — 5 slides" />
+          <input name="title" required autoFocus className="input" placeholder="e.g. Diwali carousel, 5 slides" />
         </div>
       )}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
         {(canInternal || internal) && (
           <div className="col-span-2">
             <label className="label">This task is for</label>
-            <div className="flex overflow-hidden rounded-lg border border-zinc-200 text-sm">
+            <div className="seg flex w-full">
               {[
                 { value: false, label: "A client" },
                 { value: true, label: "Internal & ops" },
@@ -108,9 +109,8 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
                     setInternal(o.value);
                     setDirty(true);
                   }}
-                  className={`flex-1 px-3 py-1.5 font-medium ${
-                    internal === o.value ? (o.value ? "bg-violet-600 text-white" : "bg-zinc-900 text-white") : "bg-white text-zinc-600 hover:bg-zinc-50"
-                  }`}
+                  data-active={internal === o.value}
+                  className={`seg-item flex-1 disabled:cursor-not-allowed ${internal === o.value && o.value ? "!text-violet-700" : ""}`}
                 >
                   {o.label}
                 </button>
@@ -256,7 +256,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
           <label className="label">Live post link</label>
           <input name="live_url" disabled={lock} defaultValue={task?.live_url ?? ""} placeholder="Paste the published URL" className="input" />
           {task?.live_url && (
-            <a href={task.live_url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs text-zinc-600 underline hover:text-zinc-900">
+            <a href={task.live_url} target="_blank" rel="noreferrer" className="mt-1.5 inline-block text-xs font-medium text-brand-600 hover:text-brand-700">
               Open live post ↗
             </a>
           )}
@@ -284,31 +284,41 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
       </div>
       {!internal && (
       <div>
-        <label className="label">Copy + caption (the client can see this once the post is sent to them)</label>
+        <label className="label">Copy + caption</label>
         <textarea name="caption" disabled={lock} rows={5} defaultValue={task?.caption ?? ""} className="input" />
+        <p className="mt-1.5 text-xs text-zinc-500">The client sees this once the post is sent to them.</p>
       </div>
       )}
-      {lock && <p className="rounded-lg bg-zinc-50 p-3 text-xs text-zinc-600">Your role can change this task&apos;s status but not its details.</p>}
+      {lock && <p className="rounded-lg bg-zinc-50 p-3 text-xs text-zinc-600 ring-1 ring-zinc-200/60 ring-inset">Your role can change this task&apos;s status but not its details.</p>}
       {canSend && !internal && <input type="hidden" name="client_visible_present" value="1" />}
       {!internal && (
-      <label className={`flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm ${canSend ? "" : "opacity-60"}`}>
-        <input type="checkbox" name="client_visible" disabled={!canSend} defaultChecked={task?.client_visible ?? false} className="mt-0.5" />
-        <span>
-          <span className="font-medium">Send to client</span>
-          <span className="block text-xs text-zinc-600">
+      <label className={`flex items-start gap-3 rounded-xl border border-amber-200/80 bg-amber-50/60 p-3.5 text-sm transition has-[:checked]:border-amber-300 has-[:checked]:bg-amber-50 ${canSend ? "cursor-pointer" : "opacity-60"}`}>
+        <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-700">
+          <Send className="h-4 w-4" />
+        </span>
+        <span className="flex-1">
+          <span className="font-semibold text-zinc-900">Send to client</span>
+          <span className="mt-0.5 block text-xs leading-relaxed text-zinc-600">
             {canSend
               ? "Shows this post, its caption, deliverables and the client board in the client\u2019s portal. Client files, attachments and links stay internal."
               : "Your role can\u2019t send posts to the client. Ask someone who can."}
           </span>
         </span>
+        <input type="checkbox" name="client_visible" disabled={!canSend} defaultChecked={task?.client_visible ?? false} className="peer sr-only" />
+        <span className="relative mt-1.5 h-5 w-9 shrink-0 rounded-full bg-zinc-300 transition after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition peer-checked:bg-amber-500 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 peer-focus-visible:ring-offset-2" />
       </label>
       )}
-      <div className="flex items-center gap-2">
+      <div className="-mx-5 -mb-5 flex flex-wrap items-center gap-2 rounded-b-xl border-t border-zinc-100 bg-zinc-50/60 px-5 py-3.5">
         <button disabled={pending || (!!task && !dirty)} className="btn">
           {pending ? "Saving…" : task ? "Save changes" : "Create task"}
         </button>
-        {saved && <span className="text-sm text-emerald-600">Saved</span>}
-        {error && <span className="text-sm text-red-600">{error}</span>}
+        {saved && (
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-emerald-600">
+            <Check className="h-4 w-4" /> Saved
+          </span>
+        )}
+        {task && dirty && !pending && !saved && <span className="text-xs text-zinc-500">Unsaved changes</span>}
+        {error && <span className="text-sm text-rose-600">{error}</span>}
         {task && canDelete && (
           <button
             type="button"
@@ -322,7 +332,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
               });
             }}
           >
-            Delete
+            <Trash2 className="h-4 w-4" /> Delete
           </button>
         )}
       </div>
@@ -397,7 +407,7 @@ function CustomFieldInput({
 export function TitleEditor({ task, editable = true }: { task: Task; editable?: boolean }) {
   const [title, setTitle] = useState(task.title);
   const [pending, start] = useTransition();
-  if (!editable) return <h1 className="px-1 py-0.5 text-2xl font-semibold tracking-tight">{task.title}</h1>;
+  if (!editable) return <h1 className="py-0.5 text-2xl font-semibold tracking-tight text-zinc-950 sm:text-[28px]">{task.title}</h1>;
   return (
     <input
       value={title}
@@ -411,7 +421,7 @@ export function TitleEditor({ task, editable = true }: { task: Task; editable?: 
         }
       }}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-      className="w-full rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-2xl font-semibold tracking-tight outline-none hover:border-zinc-200 focus:border-zinc-300"
+      className="-mx-1 w-full rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-2xl font-semibold tracking-tight text-zinc-950 outline-none transition hover:border-zinc-200 hover:bg-white focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-500/10 sm:text-[28px]"
     />
   );
 }

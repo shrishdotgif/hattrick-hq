@@ -36,7 +36,7 @@ function Switch({ on, label, disabled, onChange }: { on: boolean; label: string;
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${on ? "bg-zinc-900" : "bg-zinc-300"}`}
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${on ? "bg-brand-600" : "bg-zinc-300"}`}
     >
       <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${on ? "translate-x-[18px]" : "translate-x-0.5"}`} />
     </button>
@@ -139,10 +139,10 @@ export function ClientFieldsSetup({
           </div>
         )}
       </div>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-rose-600">{error}</p>}
 
       <section className="space-y-2">
-        <h2 className="font-semibold">Fields on {client.name} tasks</h2>
+        <h2 className="section-title">Fields on {client.name} tasks</h2>
         <div className="card divide-y divide-zinc-100">
           {OPTIONAL_BUILTINS.map((b) => (
             <label key={b.key} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
@@ -157,7 +157,7 @@ export function ClientFieldsSetup({
       <CustomFields client={client} fields={fields} hidden={hidden.hidden_fields} only={only} disabled={disabled} run={run} toggle={(id) => toggle("hidden_fields", id)} />
 
       <section className="space-y-2">
-        <h2 className="font-semibold">Pick-lists</h2>
+        <h2 className="section-title">Pick-lists</h2>
         <p className="text-sm text-zinc-500">
           Turn off workspace options {client.name} never uses, or add options just for {client.name}. Workspace options are edited under Admin › Task fields.
         </p>
@@ -233,7 +233,7 @@ function PickList({
               type="button"
               disabled={disabled}
               onClick={() => confirm(`Remove "${o.label}" from ${client.name}'s list? Tasks that already use it keep it.`) && run(() => deleteOption(o.id))}
-              className="rounded px-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+              className="rounded px-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
               aria-label={`Remove ${o.label}`}
             >
               ×
@@ -275,7 +275,7 @@ function Campaigns({
   const [label, setLabel] = useState("");
   return (
     <section className={`space-y-2 ${off ? "opacity-60" : ""}`}>
-      <h2 className="font-semibold">Campaigns</h2>
+      <h2 className="section-title">Campaigns</h2>
       <p className="text-sm text-zinc-500">
         {off
           ? `Campaign is turned off for ${client.name}.`
@@ -317,13 +317,13 @@ function CampaignRow({ campaign, disabled, run }: { campaign: TaskOption; disabl
         onBlur={() => name.trim() && name !== campaign.label && run(() => renameOption(campaign.id, name))}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         aria-label={`Rename ${campaign.label}`}
-        className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 py-1 text-sm outline-none hover:border-zinc-200 focus:border-zinc-300 disabled:hover:border-transparent"
+        className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 py-1 text-sm outline-none hover:border-zinc-200 focus:border-brand-400 focus:bg-white disabled:hover:border-transparent"
       />
       {!disabled && (
         <button
           type="button"
           onClick={() => confirm(`Remove "${campaign.label}" from the list? Tasks that already use it keep it.`) && run(() => deleteOption(campaign.id))}
-          className="rounded px-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600"
+          className="rounded px-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600"
           aria-label={`Remove ${campaign.label}`}
         >
           ×
@@ -359,7 +359,7 @@ function CustomFields({
   const archived = fields.filter((f) => f.client_id && f.archived);
   return (
     <section className="space-y-2">
-      <h2 className="font-semibold">Custom fields</h2>
+      <h2 className="section-title">Custom fields</h2>
       <div className="card divide-y divide-zinc-100">
         {shared.length + own.length === 0 && <p className="p-4 text-sm text-zinc-400">No custom fields yet.</p>}
         {shared.map((f) => (
@@ -442,7 +442,7 @@ function CustomFields({
                   </button>
                   <button
                     type="button"
-                    className="btn-ghost text-red-600"
+                    className="btn-ghost text-rose-600"
                     onClick={() => confirm(`Delete "${f.name}" for good? Its values on tasks can't be brought back.`) && run(() => deleteField(f.id))}
                   >
                     Delete

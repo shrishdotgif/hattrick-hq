@@ -9,11 +9,24 @@ export type Profile = {
   app_role: "admin" | "manager" | "member";
   job_role: string | null;
   role_id?: string | null;
+  /** Notification settings (see lib/notify-prefs). Missing before the 0009 database update. */
+  notify_prefs?: import("./notify-prefs").NotifyPrefs | null;
+  /** Pop-ups and push stay quiet until this time. */
+  muted_until?: string | null;
   /** The person's role and what it allows (loaded for the signed-in user). */
   role?: Role | null;
 };
 
-export type Client = { id: string; name: string; color: string; archived: boolean };
+export type Client = {
+  id: string;
+  name: string;
+  color: string;
+  archived: boolean;
+  logo_key: string | null;
+  contact_name: string | null;
+  contact_email: string | null;
+  website: string | null;
+};
 
 export type Task = {
   id: string;

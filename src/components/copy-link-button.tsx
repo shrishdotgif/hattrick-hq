@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Check, Link2 } from "lucide-react";
 
 /** Copies a link to this app (given as a path, e.g. /tasks/123) and briefly shows "Copied". */
 export function CopyLinkButton({
@@ -33,7 +34,8 @@ export function CopyLinkButton({
         setTimeout(() => setCopied(false), 1500);
       }}
     >
-      {copied ? "✓ Copied" : `🔗 ${label}`}
+      {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Link2 className="h-3.5 w-3.5" />}
+      {copied ? "Copied" : label}
     </button>
   );
 }

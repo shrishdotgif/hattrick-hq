@@ -57,11 +57,11 @@ export function TaskFiles({
   const [preview, setPreview] = useState<TaskFile | null>(null);
   const list = (k: Kind | "link") => files.filter((f) => f.kind === k);
   return (
-    <section className="card grid gap-6 p-5 md:grid-cols-3">
+    <section className="card grid gap-6 p-5 md:grid-cols-3 md:divide-x md:divide-zinc-100 md:[&>div+div]:pl-6">
       {SECTIONS.map((s) => (
         <div key={s.kind} className="min-w-0">
           <div className="mb-0.5 flex items-center justify-between gap-2">
-            <h2 className="font-semibold">{s.title}</h2>
+            <h2 className="text-sm font-semibold text-zinc-900">{s.title}</h2>
             {s.kind !== "link" && list(s.kind).length > 1 && <DownloadAll files={list(s.kind)} />}
           </div>
           <p className="mb-3 text-xs text-zinc-500">{s.hint} · team only</p>
@@ -81,7 +81,7 @@ function DownloadAll({ files }: { files: TaskFile[] }) {
   return (
     <button
       type="button"
-      className="text-xs text-zinc-500 hover:text-zinc-900"
+      className="text-xs font-medium text-zinc-500 hover:text-zinc-900"
       onClick={() => {
         // One download per file, a moment apart so the browser doesn't drop any.
         files.forEach((f, i) =>
@@ -153,8 +153,8 @@ function FileList({
       {files.map((f) => {
         const can = previewKind(f);
         return (
-          <div key={f.id} className="group flex items-center gap-2 rounded-lg border border-zinc-200 px-2.5 py-2 text-sm">
-            <span className="grid h-7 w-9 shrink-0 place-items-center rounded bg-zinc-100 text-[10px] font-semibold text-zinc-600">{ext(f.name)}</span>
+          <div key={f.id} className="group flex items-center gap-2 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2 text-sm shadow-xs transition hover:border-zinc-300">
+            <span className="grid h-7 w-9 shrink-0 place-items-center rounded-md bg-brand-50 text-[10px] font-semibold uppercase text-brand-700">{ext(f.name)}</span>
             <button
               type="button"
               onClick={() => (can ? onPreview(f) : window.open(`/api/files/${f.id}?download`, "_self"))}
@@ -171,7 +171,7 @@ function FileList({
               <button
                 type="button"
                 disabled={pending}
-                className="hidden shrink-0 rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 group-hover:block"
+                className="hidden shrink-0 rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 group-hover:block"
                 aria-label={`Delete ${f.name}`}
                 title="Delete"
                 onClick={() => {
@@ -201,7 +201,7 @@ function FileList({
             const list = [...e.dataTransfer.files];
             if (list.length) upload(list);
           }}
-          className={`rounded-lg border border-dashed px-3 py-2.5 text-center text-sm ${drag ? "border-indigo-400 bg-indigo-50" : "border-zinc-300"}`}
+          className={`rounded-lg border border-dashed px-3 py-2.5 text-center text-sm ${drag ? "border-brand-400 bg-brand-50" : "border-zinc-300 bg-zinc-50/50 hover:border-zinc-400"}`}
         >
           <input
             ref={input}
@@ -223,19 +223,19 @@ function FileList({
                     <span>{Math.round(p.p * 100)}%</span>
                   </div>
                   <div className="mt-1 h-1 overflow-hidden rounded bg-zinc-100">
-                    <div className="h-full bg-zinc-900 transition-all" style={{ width: `${p.p * 100}%` }} />
+                    <div className="h-full rounded bg-brand-600 transition-all" style={{ width: `${p.p * 100}%` }} />
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <button type="button" onClick={() => input.current?.click()} className="text-zinc-600 hover:text-zinc-900">
+            <button type="button" onClick={() => input.current?.click()} className="font-medium text-zinc-600 hover:text-zinc-900">
               Drop files or click to browse
             </button>
           )}
         </div>
       )}
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-xs text-rose-600">{error}</p>}
     </div>
   );
 }
@@ -250,7 +250,7 @@ function Links({ taskId, links, canEdit, meId }: { taskId: string; links: TaskFi
     <div className="space-y-1.5">
       {links.length === 0 && !canEdit && <p className="text-sm text-zinc-400">Nothing yet.</p>}
       {links.map((l) => (
-        <div key={l.id} className="group flex items-center gap-2 rounded-lg border border-zinc-200 px-2.5 py-2 text-sm">
+        <div key={l.id} className="group flex items-center gap-2 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2 text-sm shadow-xs transition hover:border-zinc-300">
           <LinkIcon />
           <a href={l.url!} target="_blank" rel="noreferrer" className="line-clamp-2 min-w-0 flex-1 break-all font-medium text-zinc-900 hover:underline" title={l.url!}>
             {l.name}
@@ -259,7 +259,7 @@ function Links({ taskId, links, canEdit, meId }: { taskId: string; links: TaskFi
             <button
               type="button"
               disabled={pending}
-              className="hidden shrink-0 rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 group-hover:block"
+              className="hidden shrink-0 rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 group-hover:block"
               aria-label={`Remove ${l.name}`}
               onClick={() =>
                 start(async () => {
@@ -276,7 +276,7 @@ function Links({ taskId, links, canEdit, meId }: { taskId: string; links: TaskFi
       {canEdit &&
         (adding ? (
           <form
-            className="space-y-1.5 rounded-lg border border-zinc-200 p-2"
+            className="space-y-1.5 rounded-lg border border-zinc-200 bg-zinc-50/60 p-2"
             onSubmit={(e) => {
               e.preventDefault();
               start(async () => {
@@ -294,20 +294,20 @@ function Links({ taskId, links, canEdit, meId }: { taskId: string; links: TaskFi
             <input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste a link" className="input !py-1.5" />
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" className="input !py-1.5" />
             <div className="flex gap-2">
-              <button className="btn !py-1.5" disabled={pending || !url.trim()}>
+              <button className="btn btn-sm" disabled={pending || !url.trim()}>
                 Add
               </button>
-              <button type="button" className="btn-ghost" onClick={() => setAdding(false)}>
+              <button type="button" className="btn-ghost btn-sm" onClick={() => setAdding(false)}>
                 Cancel
               </button>
             </div>
           </form>
         ) : (
-          <button type="button" onClick={() => setAdding(true)} className="w-full rounded-lg border border-dashed border-zinc-300 px-3 py-2.5 text-sm text-zinc-600 hover:text-zinc-900">
+          <button type="button" onClick={() => setAdding(true)} className="w-full rounded-lg border border-dashed border-zinc-300 bg-zinc-50/50 px-3 py-2.5 text-sm font-medium text-zinc-600 transition hover:border-zinc-400 hover:text-zinc-900">
             + Add link
           </button>
         ))}
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-xs text-rose-600">{error}</p>}
     </div>
   );
 }

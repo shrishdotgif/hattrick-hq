@@ -1,83 +1,157 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Bell, Briefcase, CalendarDays, CheckSquare, Home, ListTodo, LogOut, Plus, Settings, Users } from "lucide-react";
 import { requireTeam, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { canManageAnything, canSeeInternal } from "@/lib/permissions";
-import { NavLink } from "@/components/nav-link";
-import { Avatar, ClientDot, INTERNAL_COLOR } from "@/components/badges";
+import { NavLink, TabLink } from "@/components/nav-link";
+import { Avatar, ClientMark } from "@/components/badges";
+import { UnreadBadge } from "@/components/unread-badge";
+import { NotificationsLive } from "@/components/notifications-live";
+import { Logo, LogoMark } from "@/components/logo";
 import { signOut } from "@/app/actions/misc";
 
 export default async function TeamLayout({ children, modal }: LayoutProps<"/">) {
   // Fetched side by side instead of one after another.
   const [me, clients, unread] = await Promise.all([requireTeam(), getMyClients(), getUnreadCount()]);
+  const isAdmin = canManageAnything(me.role);
+  const internal = canSeeInternal(me.role);
 
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex">
-        <div className="px-4 py-4 text-lg font-bold tracking-tight">Hattrick HQ</div>
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-zinc-200/80 bg-white/70 backdrop-blur md:flex">
+        <Link href="/" className="px-4 pb-4 pt-5">
+          <Logo sub="Agency workspace" />
+        </Link>
+        <div className="px-3 pb-3">
+          <Link href="/tasks/new" className="btn w-full">
+            <Plus className="h-4 w-4" /> New task
+          </Link>
+        </div>
         <Suspense>
-          <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
-            <NavLink href="/" exact>Home</NavLink>
-            <NavLink href="/tasks?assignee=me">My tasks</NavLink>
-            <NavLink href="/tasks">All tasks</NavLink>
-            <NavLink href="/calendar">Calendar</NavLink>
-            <NavLink href="/notifications">
-              Notifications
-              {!!unread && <span className="ml-auto rounded-full bg-red-500 px-1.5 text-xs font-semibold text-white">{unread}</span>}
+          <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
+            <NavLink href="/" exact>
+              <Home /> Home
             </NavLink>
-            {canManageAnything(me.role) && <NavLink href="/admin">Team & clients</NavLink>}
-            {canSeeInternal(me.role) && (
+            <NavLink href="/tasks?assignee=me">
+              <CheckSquare /> My tasks
+            </NavLink>
+            <NavLink href="/tasks">
+              <ListTodo /> All tasks
+            </NavLink>
+            <NavLink href="/calendar">
+              <CalendarDays /> Calendar
+            </NavLink>
+            <NavLink href="/notifications">
+              <Bell /> Notifications
+              <UnreadBadge initial={unread} />
+            </NavLink>
+            {isAdmin && (
+              <NavLink href="/admin">
+                <Users /> Team & clients
+              </NavLink>
+            )}
+            {internal && (
               <>
-                <div className="px-2.5 pb-1 pt-5 text-xs font-medium uppercase tracking-wide text-zinc-400">Workspace</div>
+                <div className="eyebrow px-2.5 pb-1.5 pt-6">Workspace</div>
                 <NavLink href="/internal">
-                  <ClientDot color={INTERNAL_COLOR} />
+                  <Briefcase className="!text-violet-500" />
                   <span className="truncate">Internal &amp; ops</span>
                 </NavLink>
               </>
             )}
-            <div className="px-2.5 pb-1 pt-5 text-xs font-medium uppercase tracking-wide text-zinc-400">Clients</div>
+            <div className="eyebrow px-2.5 pb-1.5 pt-6">Clients</div>
             {clients.length === 0 && <p className="px-2.5 text-xs text-zinc-400">No clients assigned yet.</p>}
             {clients.map((c) => (
               <NavLink key={c.id} href={`/clients/${c.id}`}>
-                <ClientDot color={c.color} />
+                <span className="grid h-4 w-4 shrink-0 place-items-center">
+                  <ClientMark client={c} size={c.logo_key ? 16 : 10} />
+                </span>
                 <span className="truncate">{c.name}</span>
               </NavLink>
             ))}
           </nav>
         </Suspense>
-        <div className="flex items-center gap-2 border-t border-zinc-200 p-3">
-          <Avatar profile={me} size={28} />
+        <div className="m-3 flex items-center gap-2.5 rounded-xl border border-zinc-200/80 bg-white p-2.5 shadow-xs">
+          <Avatar profile={me} size={32} />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">{displayName(me)}</div>
-            <div className="truncate text-xs text-zinc-500">{me.role?.name ?? me.job_role ?? me.app_role}</div>
+            <div className="truncate text-sm font-semibold">{displayName(me)}</div>
+            <div className="truncate text-xs text-zinc-500">{me.role?.name ?? me.job_role ?? me.app_role[0].toUpperCase() + me.app_role.slice(1)}</div>
           </div>
+          <Link href="/settings" className="icon-btn" title="Notification settings" aria-label="Notification settings">
+            <Settings className="h-4 w-4" />
+          </Link>
           <form action={signOut}>
-            <button className="btn-ghost !px-1.5 text-xs" title="Sign out">
-              Sign out
+            <button className="icon-btn" title="Sign out" aria-label="Sign out">
+              <LogOut className="h-4 w-4" />
             </button>
           </form>
         </div>
       </aside>
       <div className="min-w-0 flex-1">
-        <MobileNav unread={unread} isAdmin={canManageAnything(me.role)} internal={canSeeInternal(me.role)} />
-        <main className="mx-auto max-w-7xl p-4 md:p-8">{children}</main>
+        <MobileHeader me={me} isAdmin={isAdmin} internal={internal} />
+        <main className="mx-auto max-w-7xl px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-8">{children}</main>
+        <MobileTabs unread={unread} />
         {modal}
+        <NotificationsLive userId={me.id} prefs={me.notify_prefs ?? null} mutedUntil={me.muted_until ?? null} />
       </div>
     </div>
   );
 }
 
-function MobileNav({ unread, isAdmin, internal }: { unread: number; isAdmin: boolean; internal: boolean }) {
-  const link = "px-2 py-1 text-sm text-zinc-700";
+function MobileHeader({ me, isAdmin, internal }: { me: Awaited<ReturnType<typeof requireTeam>>; isAdmin: boolean; internal: boolean }) {
   return (
-    <div className="flex items-center gap-1 overflow-x-auto border-b border-zinc-200 bg-white px-3 py-2 md:hidden">
-      <span className="mr-2 font-bold">HQ</span>
-      <Link className={link} href="/">Home</Link>
-      <Link className={link} href="/tasks?assignee=me">Mine</Link>
-      <Link className={link} href="/tasks">Tasks</Link>
-      <Link className={link} href="/calendar">Calendar</Link>
-      {internal && <Link className={link} href="/internal">Internal</Link>}
-      <Link className={link} href="/notifications">Inbox{unread ? ` (${unread})` : ""}</Link>
-      {isAdmin && <Link className={link} href="/admin">Admin</Link>}
-    </div>
+    <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-zinc-200/80 bg-white/85 px-4 py-2.5 backdrop-blur md:hidden">
+      <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
+        <LogoMark size={26} /> Hattrick HQ
+      </Link>
+      <div className="ml-auto flex items-center gap-1">
+        {internal && (
+          <Link href="/internal" className="icon-btn" aria-label="Internal & ops">
+            <Briefcase className="h-[18px] w-[18px]" />
+          </Link>
+        )}
+        {isAdmin && (
+          <Link href="/admin" className="icon-btn" aria-label="Team & clients">
+            <Users className="h-[18px] w-[18px]" />
+          </Link>
+        )}
+        <Link href="/settings" className="icon-btn" aria-label="Notification settings">
+          <Settings className="h-[18px] w-[18px]" />
+        </Link>
+        <form action={signOut}>
+          <button className="icon-btn" aria-label="Sign out">
+            <LogOut className="h-[18px] w-[18px]" />
+          </button>
+        </form>
+        <Avatar profile={me} size={28} />
+      </div>
+    </header>
+  );
+}
+
+function MobileTabs({ unread }: { unread: number }) {
+  return (
+    <Suspense>
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-zinc-200/80 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        <TabLink href="/" exact label="Home">
+          <Home />
+        </TabLink>
+        <TabLink href="/tasks" label="Tasks">
+          <ListTodo />
+        </TabLink>
+        <Link href="/tasks/new" className="flex flex-1 items-center justify-center" aria-label="New task">
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-brand-600 text-white shadow-pop">
+            <Plus className="h-5 w-5" />
+          </span>
+        </Link>
+        <TabLink href="/calendar" label="Calendar">
+          <CalendarDays />
+        </TabLink>
+        <TabLink href="/notifications" label="Inbox">
+          <Bell />
+          <UnreadBadge initial={unread} className="count absolute left-1/2 top-1 ml-1 bg-brand-600 text-white" />
+        </TabLink>
+      </nav>
+    </Suspense>
   );
 }

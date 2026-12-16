@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
+import { CalendarDays, Eye, ListTodo, Plus, SlidersHorizontal } from "lucide-react";
 import { requireTeam, getTeam, getUserId, getJobRoles, getMyClients } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchTasks, fetchTasksInRange, readFilters } from "@/lib/queries";
@@ -13,8 +14,9 @@ import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
 import { TaskFilters } from "@/components/task-filters";
 import { TaskTable } from "@/components/task-table";
-import { Avatar, ClientDot } from "@/components/badges";
-import type { Profile } from "@/lib/types";
+import { Avatar, ClientAvatar } from "@/components/badges";
+import { EditClientButton } from "@/components/edit-client-button";
+import type { Client, Profile } from "@/lib/types";
 
 export default async function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
   const { id } = await params;
@@ -54,11 +56,13 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   if (!client) notFound();
   const members = (memberRows ?? []).map((r) => r.profile as unknown as Profile).filter(Boolean);
 
-  const tab = (v: string, label: string) => (
+  const tab = (v: string, label: string, icon: React.ReactNode) => (
     <Link
       href={`/clients/${id}${v === "calendar" ? "" : `?view=${v}`}`}
-      className={`rounded-md px-3 py-1 text-sm font-medium ${view === v ? "bg-white shadow-sm" : "text-zinc-500"}`}
+      data-active={view === v}
+      className="seg-item flex-1 sm:flex-none [&>svg]:h-4 [&>svg]:w-4"
     >
+      {icon}
       {label}
     </Link>
   );
@@ -114,29 +118,40 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <ClientDot color={client.color} className="!h-4 !w-4" />
-        <h1 className="page-title">{client.name}</h1>
-        <div className="flex -space-x-1.5">
-          {members.map((m) => (
-            <span key={m.id} title={`${m.full_name || m.email}${m.kind === "client" ? " (client)" : ""}`} className="rounded-full ring-2 ring-white">
-              <Avatar profile={m} size={26} />
-            </span>
-          ))}
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <div className="flex gap-1 rounded-lg bg-zinc-100 p-1">
-            {tab("calendar", "Calendar")}
-            {tab("list", "Tasks")}
-            {tab("fields", "Fields")}
+    <div className="space-y-6">
+      <div className="card overflow-hidden">
+        <div className="h-1.5" style={{ background: client.color }} />
+        <div className="flex flex-wrap items-center gap-4 p-5">
+          <ClientAvatar client={client} size={48} />
+          <div className="min-w-0">
+            <h1 className="page-title truncate">{client.name}</h1>
+            <div className="mt-1.5 flex items-center gap-2">
+              <div className="flex -space-x-1.5">
+                {members.slice(0, 8).map((m) => (
+                  <span key={m.id} title={`${m.full_name || m.email}${m.kind === "client" ? " (client)" : ""}`} className="rounded-full ring-2 ring-white">
+                    <Avatar profile={m} size={24} />
+                  </span>
+                ))}
+              </div>
+              <span className="text-xs text-zinc-500">
+                {members.length} {members.length === 1 ? "person" : "people"}
+              </span>
+            </div>
           </div>
-          <Link href={`/client-view/${id}`} className="btn-secondary" title="See this client's dashboard and calendar as they see it">
-            👁 Client view
-          </Link>
-          <Link href={`/tasks/new?client=${id}`} className="btn">
-            + New task
-          </Link>
+          <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto">
+            <div className="seg flex-1 sm:flex-none">
+              {tab("calendar", "Calendar", <CalendarDays />)}
+              {tab("list", "Tasks", <ListTodo />)}
+              {tab("fields", "Fields", <SlidersHorizontal />)}
+            </div>
+            {me.role?.manage_clients && <EditClientButton client={client as Client} />}
+            <Link href={`/client-view/${id}`} className="btn-secondary" title="See this client's dashboard and calendar as they see it">
+              <Eye className="h-4 w-4" /> Client view
+            </Link>
+            <Link href={`/tasks/new?client=${id}`} className="btn">
+              <Plus className="h-4 w-4" /> New task
+            </Link>
+          </div>
         </div>
       </div>
       {body}

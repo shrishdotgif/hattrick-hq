@@ -104,7 +104,7 @@ export function ChipSelect({
         {disabled && !picked.length && <span className="px-1 text-zinc-400">—</span>}
       </div>
       {open && (
-        <div className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg">
+        <div className="absolute left-0 right-0 z-30 mt-1 max-h-72 overflow-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-pop">
           {options.length > 6 && (
             <input
               autoFocus
@@ -124,7 +124,7 @@ export function ChipSelect({
                 onClick={() => toggle(o.value)}
                 className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-zinc-50 ${on ? "bg-zinc-50" : ""}`}
               >
-                <span className={`grid h-4 w-4 shrink-0 place-items-center rounded border text-[10px] ${on ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300"}`}>
+                <span className={`grid h-4 w-4 shrink-0 place-items-center rounded border text-[10px] ${on ? "border-brand-600 bg-brand-600 text-white" : "border-zinc-300"}`}>
                   {on ? "✓" : ""}
                 </span>
                 {renderOption ? renderOption(o) : <span className={`chip ${chipClass(o)}`}>{o.label}</span>}

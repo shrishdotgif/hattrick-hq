@@ -29,9 +29,9 @@ export function CalendarFilters({
     else next.delete(key);
     router.replace(`${pathname}?${next.toString()}`);
   }
-  const sel = "input !w-auto !py-1.5 pr-8";
+  const sel = "input !w-auto min-w-0 flex-1 !py-1.5 sm:flex-none";
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
       {clients && (
         <select className={sel} value={sp.get("client") ?? ""} onChange={(e) => set("client", e.target.value)}>
           <option value="">{showInternal ? "All clients + internal" : "All my clients"}</option>

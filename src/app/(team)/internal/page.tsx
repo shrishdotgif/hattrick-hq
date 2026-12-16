@@ -11,6 +11,7 @@ import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
 import { TaskFilters } from "@/components/task-filters";
 import { TaskTable } from "@/components/task-table";
+import { Plus } from "lucide-react";
 import { ClientDot, INTERNAL_COLOR } from "@/components/badges";
 
 /** Internal & ops: agency work that belongs to no client. Never shown to clients. */
@@ -45,8 +46,8 @@ export default async function InternalPage({ searchParams }: PageProps<"/interna
     <Link
       key={label}
       href={chipHref(value)}
-      className={`rounded-full border px-3 py-1 text-sm ${
-        category === value ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
+      className={`rounded-full border px-3 py-1 text-sm font-medium transition ${
+        category === value ? "border-brand-200 bg-brand-50 text-brand-800" : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-900"
       }`}
     >
       {label}
@@ -55,7 +56,8 @@ export default async function InternalPage({ searchParams }: PageProps<"/interna
   const tab = (v: string, label: string) => (
     <Link
       href={`/internal${v === "calendar" ? "?view=calendar" : ""}`}
-      className={`rounded-md px-3 py-1 text-sm font-medium ${view === v ? "bg-white shadow-sm" : "text-zinc-500"}`}
+      data-active={view === v}
+      className="seg-item"
     >
       {label}
     </Link>
@@ -67,15 +69,15 @@ export default async function InternalPage({ searchParams }: PageProps<"/interna
         <ClientDot color={INTERNAL_COLOR} className="!h-4 !w-4" />
         <div>
           <h1 className="page-title">Internal &amp; ops</h1>
-          <p className="text-sm text-zinc-500">Company tasks. Never shown to clients.</p>
+          <p className="page-subtitle">Company tasks. Never shown to clients.</p>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <div className="flex gap-1 rounded-lg bg-zinc-100 p-1">
+          <div className="seg">
             {tab("list", "Tasks")}
             {tab("calendar", "Calendar")}
           </div>
           <Link href="/tasks/new?client=internal" className="btn">
-            + New task
+            <Plus className="h-4 w-4" /> New task
           </Link>
         </div>
       </div>

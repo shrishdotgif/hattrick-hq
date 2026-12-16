@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Plus } from "lucide-react";
 import { requireTeam, getMyClients, getTeam, getUserId, getJobRoles } from "@/lib/auth";
 import { fetchTasks, readFilters } from "@/lib/queries";
 import { TaskFilters } from "@/components/task-filters";
@@ -22,11 +23,16 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   // Filter choices from every client shown (or the one picked).
   const clientIds = new Set(f.client ? [f.client] : clients.map((c) => c.id));
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="page-title">{f.assignee === "me" ? "My tasks" : "All tasks"}</h1>
+    <div className="space-y-5">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h1 className="page-title">{f.assignee === "me" ? "My tasks" : "All tasks"}</h1>
+          <p className="page-subtitle">
+            {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
+          </p>
+        </div>
         <Link href={`/tasks/new${f.client ? `?client=${f.client}` : ""}`} className="btn">
-          + New task
+          <Plus className="h-4 w-4" /> New task
         </Link>
       </div>
       <Suspense>
@@ -41,7 +47,6 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
           categories={f.client === "internal" ? options.filter((o) => o.kind === "category").map((o) => o.label) : []}
         />
       </Suspense>
-      <p className="text-xs text-zinc-500">{tasks.length} tasks</p>
       <TaskTable tasks={tasks} />
     </div>
   );

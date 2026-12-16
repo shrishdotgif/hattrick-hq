@@ -10,7 +10,8 @@ import {
   DELETE_SCOPES, PERMISSION_GROUPS, isAdminRole, roleSummary, type DeleteScope, type Role,
 } from "@/lib/permissions";
 import type { Client, Profile, TaskField, TaskOption } from "@/lib/types";
-import { Avatar, ClientDot } from "./badges";
+import { Avatar, ClientDot, ClientMark } from "./badges";
+import { EditClientButton } from "./edit-client-button";
 import { FieldsAdmin } from "./fields-admin";
 
 type Invite = { email: string; kind: string; role_id?: string | null; job_role: string | null; client_ids: string[] };
@@ -68,10 +69,10 @@ export function AdminPanel({
   const migrated = roles.length > 0;
 
   return (
-    <div className="space-y-5 pt-3">
-      <div className="flex w-fit flex-wrap gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
+    <div className="space-y-5">
+      <div className="seg max-w-full overflow-x-auto">
         {tabs.map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1.5 font-medium ${tab === k ? "bg-white shadow-sm" : "text-zinc-500"}`}>
+          <button key={k} onClick={() => setTab(k)} data-active={tab === k} className="seg-item whitespace-nowrap">
             {label}
           </button>
         ))}
@@ -111,11 +112,11 @@ function People({
   return (
     <div className="space-y-2">
       <p className="text-sm text-zinc-500">A person&apos;s role decides what they can see and do. Change it any time; it applies on their next click.</p>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-rose-600">{error}</p>}
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="table min-w-[720px]">
           <thead>
-            <tr className="border-b border-zinc-200 text-left text-xs uppercase tracking-wide text-zinc-500">
+            <tr>
               <th className="px-4 py-2.5 font-medium">Person</th>
               <th className="px-3 py-2.5 font-medium">Role</th>
               <th className="px-3 py-2.5 font-medium">Clients they can see</th>
@@ -144,7 +145,7 @@ function People({
                   </td>
                   <td className="px-3 py-3">
                     {p.kind === "client" ? (
-                      <span className="chip bg-amber-100 text-amber-800">Client</span>
+                      <span className="chip bg-amber-50 text-amber-800 ring-amber-600/20">Client</span>
                     ) : roles.length ? (
                       <>
                         <select
@@ -184,7 +185,7 @@ function People({
                               disabled={pending}
                               onClick={() => run(() => setMembership(c.id, p.id, !on))}
                               className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${
-                                on ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-200 text-zinc-500 hover:border-zinc-400"
+                                on ? "border-brand-200 bg-brand-50 font-medium text-brand-800" : "border-dashed border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700"
                               }`}
                             >
                               <ClientDot color={c.color} className="!h-2 !w-2" />
@@ -199,7 +200,7 @@ function People({
                     {p.id !== me.id && (
                       <button
                         disabled={pending}
-                        className="text-xs text-zinc-400 hover:text-red-600"
+                        className="text-xs text-zinc-400 hover:text-rose-600"
                         onClick={() => confirm(`Remove ${p.email} from every client?`) && run(() => removeUser(p.id))}
                       >
                         Revoke all
@@ -259,7 +260,7 @@ function Clients({
                 type="button"
                 key={c}
                 onClick={() => setColor(c)}
-                className={`h-6 w-6 rounded-full ${color === c ? "ring-2 ring-zinc-900 ring-offset-2" : ""}`}
+                className={`h-6 w-6 rounded-full ${color === c ? "ring-2 ring-zinc-900 ring-offset-2 ring-offset-white" : ""}`}
                 style={{ background: c }}
                 aria-label={c}
               />
@@ -269,7 +270,7 @@ function Clients({
         <button disabled={pending} className="btn">
           Add client
         </button>
-        {error && <p className="w-full text-sm text-red-600">{error}</p>}
+        {error && <p className="w-full text-sm text-rose-600">{error}</p>}
       </form>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {clients.map((c) => {
@@ -277,21 +278,29 @@ function Clients({
           return (
             <div key={c.id} className={`card p-4 ${c.archived ? "opacity-50" : ""}`}>
               <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={c.color}
-                  onChange={(e) => run(() => updateClientAccount(c.id, { color: e.target.value }))}
-                  className="h-5 w-5 cursor-pointer rounded-full border-0 p-0"
-                />
-                <span className="font-semibold">{c.name}</span>
+                <ClientMark client={c} size={c.logo_key ? 28 : 14} />
+                <span className="min-w-0 truncate font-semibold">{c.name}</span>
+                <EditClientButton client={c} label="Edit" className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900" />
                 <button
                   disabled={pending}
                   onClick={() => run(() => updateClientAccount(c.id, { archived: !c.archived }))}
-                  className="ml-auto text-xs text-zinc-400 hover:text-zinc-900"
+                  className="text-xs text-zinc-400 hover:text-zinc-900"
                 >
                   {c.archived ? "Unarchive" : "Archive"}
                 </button>
               </div>
+              {(c.contact_name || c.contact_email || c.website) && (
+                <div className="mt-2 space-y-0.5 text-xs text-zinc-600">
+                  {(c.contact_name || c.contact_email) && (
+                    <div className="truncate">{[c.contact_name, c.contact_email].filter(Boolean).join(" · ")}</div>
+                  )}
+                  {c.website && (
+                    <a href={c.website} target="_blank" rel="noreferrer" className="block truncate text-brand-700 hover:underline">
+                      {c.website.replace(/^https?:\/\//, "")}
+                    </a>
+                  )}
+                </div>
+              )}
               <div className="mt-3 text-xs text-zinc-500">
                 {team.length === 0 ? "Nobody assigned yet." : team.map((p) => p.full_name || p.email).join(", ")}
               </div>
@@ -362,12 +371,12 @@ function Roles({ roles, people, invites }: { roles: Role[]; people: Profile[]; i
           <button type="button" className="btn-secondary" onClick={() => setAdding(false)}>Cancel</button>
         </form>
       )}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-rose-600">{error}</p>}
       <div className="card overflow-x-auto">
         <table className="w-full text-sm" style={{ minWidth: 300 + roles.length * 150 }}>
           <thead>
             <tr className="border-b border-zinc-200">
-              <th className="w-72 px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-zinc-500">What they can do</th>
+              <th className="w-72 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-zinc-500">What they can do</th>
               {roles.map((r) => {
                 const n = peopleOn(r);
                 return (
@@ -403,15 +412,15 @@ function Roles({ roles, people, invites }: { roles: Role[]; people: Profile[]; i
                         <div className="text-xs text-zinc-500">{n === 1 ? "1 person" : `${n} people`}</div>
                         <div className="mt-1 flex gap-0.5 text-xs">
                           {!isAdminRole(r) && (
-                            <button disabled={pending} className="rounded px-1.5 py-1 text-zinc-600 hover:bg-zinc-100" onClick={() => setRenaming({ id: r.id, name: r.name })}>
+                            <button disabled={pending} className="rounded px-1.5 py-1 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900" onClick={() => setRenaming({ id: r.id, name: r.name })}>
                               Rename
                             </button>
                           )}
-                          <button disabled={pending} className="rounded px-1.5 py-1 text-zinc-600 hover:bg-zinc-100" onClick={() => run(() => createRole(copyName(r.name), r.id))}>
+                          <button disabled={pending} className="rounded px-1.5 py-1 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900" onClick={() => run(() => createRole(copyName(r.name), r.id))}>
                             Copy
                           </button>
                           {!isAdminRole(r) && roles.length > 1 && (
-                            <button disabled={pending} className="rounded px-1.5 py-1 text-red-700 hover:bg-red-50" onClick={() => setDeleting(r)}>
+                            <button disabled={pending} className="rounded px-1.5 py-1 text-rose-700 hover:bg-rose-50" onClick={() => setDeleting(r)}>
                               Delete
                             </button>
                           )}
@@ -456,8 +465,8 @@ function PermissionGroup({
 }) {
   return (
     <>
-      <tr className="border-b border-zinc-100 bg-zinc-50">
-        <td colSpan={roles.length + 1} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+      <tr className="border-b border-zinc-100 bg-zinc-50/80">
+        <td colSpan={roles.length + 1} className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
           {group.title}
         </td>
       </tr>
@@ -479,7 +488,7 @@ function PermissionGroup({
                     checked={!!r[row.key]}
                     disabled={locked || pending}
                     onChange={(e) => run(() => setRolePermission(r.id, row.key, e.target.checked))}
-                    className="h-[18px] w-[18px] cursor-pointer accent-zinc-900 disabled:cursor-default"
+                    className="h-[18px] w-[18px] cursor-pointer accent-brand-600 disabled:cursor-default"
                   />
                 )}
                 {row.kind === "clients" && (
@@ -546,12 +555,12 @@ function DeleteRoleDialog({
     .filter(Boolean)
     .join(" and ");
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/40 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4 backdrop-blur-[2px]" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-role-title"
-        className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl"
+        className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-pop ring-1 ring-zinc-900/5"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="delete-role-title" className="text-lg font-semibold">Delete the {role.name} role?</h2>
@@ -567,12 +576,12 @@ function DeleteRoleDialog({
             ))}
           </select>
         </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-rose-600">{error}</p>}
         <div className="flex justify-end gap-2">
           <button className="btn-secondary" onClick={onClose}>Keep it</button>
           <button
             disabled={pending || !moveTo}
-            className="inline-flex items-center rounded-lg bg-red-700 px-3 py-2 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
+            className="btn-danger"
             onClick={() => run(() => deleteRole(role.id, moveTo), onClose)}
           >
             {total ? `Move ${total} and delete` : "Delete role"}
@@ -645,8 +654,8 @@ function InviteTab({
         }}
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold">Invite someone</h2>
-          <div className="flex gap-0.5 rounded-lg bg-zinc-100 p-0.5 text-sm">
+          <h2 className="section-title">Invite someone</h2>
+          <div className="seg">
             {(["team", "client"] as const).map((k) => (
               <button
                 type="button"
@@ -655,7 +664,8 @@ function InviteTab({
                   setKind(k);
                   setPicked([]);
                 }}
-                className={`rounded-md px-3 py-1 font-medium ${kind === k ? "bg-white shadow-sm" : "text-zinc-500"}`}
+                data-active={kind === k}
+                className="seg-item"
               >
                 {k === "team" ? "Team" : "Client"}
               </button>
@@ -674,7 +684,7 @@ function InviteTab({
             <div className="mb-1 flex items-baseline justify-between">
               <label className="label !mb-0" htmlFor={creating ? "invite-new-role" : "invite-role"}>Role</label>
               {canCreate && (
-                <button type="button" className="text-xs text-zinc-600 underline underline-offset-2 hover:text-zinc-900" onClick={() => setCreating((c) => !c)}>
+                <button type="button" className="text-xs font-medium text-brand-700 hover:text-brand-800" onClick={() => setCreating((c) => !c)}>
                   {creating ? "Pick an existing role" : "+ New role"}
                 </button>
               )}
@@ -725,7 +735,7 @@ function InviteTab({
         <div className="flex items-center gap-3 border-t border-zinc-100 pt-5">
           <button disabled={pending || (kind === "team" && !roles.length)} className="btn">Send invite</button>
           {done && !error && <span className="text-sm text-emerald-600">Invited {done}</span>}
-          {error && <span className="text-sm text-red-600">{error}</span>}
+          {error && <span className="text-sm text-rose-600">{error}</span>}
         </div>
       </form>
       <PendingInvites invites={invites} clients={clients} roles={offered} roleById={roleById} />
@@ -746,7 +756,7 @@ function ClientPills({ clients, picked, onToggle }: { clients: Client[]; picked:
             aria-pressed={on}
             onClick={() => onToggle(c.id)}
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
-              on ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-200 text-zinc-600 hover:border-zinc-400"
+              on ? "border-brand-200 bg-brand-50 font-medium text-brand-800" : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300"
             }`}
           >
             <ClientDot color={c.color} className="!h-2 !w-2" />
@@ -775,9 +785,9 @@ function PendingInvites({
   const clientNames = (ids: string[]) => ids.map((id) => clients.find((c) => c.id === id)?.name).filter(Boolean).join(", ");
   return (
     <div className="card p-6">
-      <h2 className="mb-3 text-base font-semibold">Pending invites</h2>
-      {invites.length === 0 && <p className="text-sm text-zinc-400">None.</p>}
-      {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
+      <h2 className="section-title mb-3">Pending invites</h2>
+      {invites.length === 0 && <p className="rounded-lg bg-zinc-50 px-3 py-6 text-center text-sm text-zinc-500 ring-1 ring-zinc-200/60 ring-inset">No pending invites.</p>}
+      {error && <p className="mb-2 text-sm text-rose-600">{error}</p>}
       <div>
         {invites.map((i) => {
           const role = roleById.get(i.role_id ?? "");
@@ -809,7 +819,7 @@ function PendingInvites({
                       <summary aria-label={`More actions for ${i.email}`} className="cursor-pointer list-none rounded-md px-2 py-1 text-zinc-500 hover:bg-zinc-100">
                         ⋯
                       </summary>
-                      <div className="absolute right-0 z-20 mt-1 w-36 rounded-lg border border-zinc-200 bg-white py-1 text-sm shadow-lg">
+                      <div className="absolute right-0 z-20 mt-1 w-36 rounded-lg border border-zinc-200 bg-white py-1 text-sm shadow-pop">
                         <button
                           disabled={pending}
                           className="block w-full px-3 py-1.5 text-left hover:bg-zinc-50"
@@ -822,7 +832,7 @@ function PendingInvites({
                         </button>
                         <button
                           disabled={pending}
-                          className="block w-full px-3 py-1.5 text-left text-red-700 hover:bg-red-50"
+                          className="block w-full px-3 py-1.5 text-left text-rose-700 hover:bg-rose-50"
                           onClick={() => confirm(`Cancel the invite for ${i.email}?`) && run(() => deleteInvite(i.email))}
                         >
                           Cancel invite

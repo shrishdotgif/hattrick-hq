@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getMe } from "@/lib/auth";
+import { deliverPush } from "@/lib/push";
 import { headers } from "next/headers";
 import { signUpload, storageConfigured, deleteObject, explainUploadFailure } from "@/lib/storage";
 
@@ -97,6 +98,7 @@ export async function setAssetStatus(assetId: string, status: "in_review" | "cha
         ? { error: { message: "Not allowed" } }
         : await supabase.rpc("client_decide_asset", { aid: assetId, decision: status });
   if (error) return { error: error.message };
+  if (me.kind === "client") await deliverPush();
   revalidatePath("/", "layout");
   return { ok: true };
 }

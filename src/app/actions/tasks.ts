@@ -6,11 +6,15 @@ import { createClient } from "@/lib/supabase/server";
 import { getMe, displayName } from "@/lib/auth";
 import { sendEmail, siteUrl, escapeHtml } from "@/lib/email";
 import { fmtDate } from "@/lib/dates";
+import { deliverPush, wantEmail } from "@/lib/push";
 import type { Profile } from "@/lib/types";
 
 /** Email people newly added to a task (in-app notifications are created by the database). */
 async function emailAssignees(taskId: string, ids: string[], me: Profile, as: "assignee" | "reviewer" = "assignee") {
-  const people = ids.filter((id) => id && id !== me.id);
+  const people = await wantEmail(
+    ids.filter((id) => id && id !== me.id),
+    as === "reviewer" ? "review_requested" : "assigned",
+  );
   if (!people.length) return;
   const supabase = await createClient();
   const [{ data: persons }, { data: task }] = await Promise.all([
@@ -102,6 +106,7 @@ export async function createTask(form: FormData) {
   if (error) return { error: error.message };
   await emailAssignees(task.id, (data.assignee_ids as string[] | undefined) ?? [], me);
   await emailAssignees(task.id, (data.reviewer_ids as string[] | undefined) ?? [], me, "reviewer");
+  await deliverPush();
   revalidatePath("/", "layout");
   redirect(`/tasks/${task.id}`);
 }
@@ -118,6 +123,7 @@ export async function updateTask(id: string, form: FormData) {
     ((data[key] as string[] | undefined) ?? []).filter((x) => !(before?.[key] as string[] | undefined)?.includes(x));
   if ("assignee_ids" in data) await emailAssignees(id, added("assignee_ids"), me);
   if ("reviewer_ids" in data) await emailAssignees(id, added("reviewer_ids"), me, "reviewer");
+  if ("assignee_ids" in data || "reviewer_ids" in data) await deliverPush();
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -151,6 +157,7 @@ export async function clientDecideTask(id: string, decision: "approved" | "chang
   const supabase = await createClient();
   const { error } = await supabase.rpc("client_decide_task", { tid: id, decision });
   if (error) return { error: error.message };
+  await deliverPush();
   revalidatePath("/", "layout");
   return { ok: true };
 }

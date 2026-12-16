@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Search, X } from "lucide-react";
 import { DEADLINE_FILTERS, PRIORITIES, ALL_STATUSES, mergeJobRoles } from "@/lib/constants";
 import type { Client, Profile } from "@/lib/types";
 
@@ -50,14 +51,17 @@ export function TaskFilters({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
 
-  const sel = "input !w-auto !py-1.5 pr-8";
+  const sel = (key: string) => `input !w-auto shrink-0 !py-1.5 ${sp.get(key) ? "!border-brand-300 !bg-brand-50/60 text-brand-800" : ""}`;
   const active = [...sp.keys()].filter((k) => k !== "sort").length > 0;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks…" className="input !w-48 !py-1.5" />
+    <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
+      <label className="relative shrink-0">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks…" className="input !w-44 !py-1.5 !pl-8 md:!w-56" />
+      </label>
       {!hide.includes("client") && (
-        <select className={sel} value={sp.get("client") ?? ""} onChange={(e) => set("client", e.target.value)}>
+        <select className={sel("client")} value={sp.get("client") ?? ""} onChange={(e) => set("client", e.target.value)}>
           <option value="">All clients</option>
           {showInternal && <option value="internal">Internal &amp; ops</option>}
           {showInternal && <option value="clients">Client work only</option>}
@@ -69,7 +73,7 @@ export function TaskFilters({
         </select>
       )}
       {!hide.includes("assignee") && (
-        <select className={sel} value={sp.get("assignee") ?? ""} onChange={(e) => set("assignee", e.target.value)}>
+        <select className={sel("assignee")} value={sp.get("assignee") ?? ""} onChange={(e) => set("assignee", e.target.value)}>
           <option value="">Anyone</option>
           <option value="me">Assigned to me</option>
           <option value="none">Unassigned</option>
@@ -80,14 +84,14 @@ export function TaskFilters({
           ))}
         </select>
       )}
-      <select className={sel} value={sp.get("role") ?? ""} onChange={(e) => set("role", e.target.value)}>
+      <select className={sel("role")} value={sp.get("role") ?? ""} onChange={(e) => set("role", e.target.value)}>
         <option value="">Any role</option>
         {(roles.length ? [...new Set([...roles, sp.get("role") ?? ""].filter(Boolean))] : mergeJobRoles([sp.get("role")])).map((r) => (
           <option key={r}>{r}</option>
         ))}
       </select>
       {platforms.length > 0 && (
-        <select className={sel} value={sp.get("platform") ?? ""} onChange={(e) => set("platform", e.target.value)}>
+        <select className={sel("platform")} value={sp.get("platform") ?? ""} onChange={(e) => set("platform", e.target.value)}>
           <option value="">Any platform</option>
           {withCurrent(platforms, sp.get("platform")).map((p) => (
             <option key={p}>{p}</option>
@@ -95,7 +99,7 @@ export function TaskFilters({
         </select>
       )}
       {campaigns.length > 0 && (
-        <select className={sel} value={sp.get("campaign") ?? ""} onChange={(e) => set("campaign", e.target.value)}>
+        <select className={sel("campaign")} value={sp.get("campaign") ?? ""} onChange={(e) => set("campaign", e.target.value)}>
           <option value="">Any campaign</option>
           {withCurrent(campaigns, sp.get("campaign")).map((c) => (
             <option key={c}>{c}</option>
@@ -103,7 +107,7 @@ export function TaskFilters({
         </select>
       )}
       {categories.length > 0 && (
-        <select className={sel} value={sp.get("category") ?? ""} onChange={(e) => set("category", e.target.value)}>
+        <select className={sel("category")} value={sp.get("category") ?? ""} onChange={(e) => set("category", e.target.value)}>
           <option value="">Any category</option>
           {withCurrent(categories, sp.get("category")).map((c) => (
             <option key={c}>{c}</option>
@@ -111,14 +115,14 @@ export function TaskFilters({
         </select>
       )}
       {tags.length > 0 && (
-        <select className={sel} value={sp.get("tag") ?? ""} onChange={(e) => set("tag", e.target.value)}>
+        <select className={sel("tag")} value={sp.get("tag") ?? ""} onChange={(e) => set("tag", e.target.value)}>
           <option value="">Any tag</option>
           {withCurrent(tags, sp.get("tag")).map((t) => (
             <option key={t}>{t}</option>
           ))}
         </select>
       )}
-      <select className={sel} value={sp.get("priority") ?? ""} onChange={(e) => set("priority", e.target.value)}>
+      <select className={sel("priority")} value={sp.get("priority") ?? ""} onChange={(e) => set("priority", e.target.value)}>
         <option value="">Any priority</option>
         <option value="urgent,high">Urgent + High</option>
         {PRIORITIES.map((p) => (
@@ -127,7 +131,7 @@ export function TaskFilters({
           </option>
         ))}
       </select>
-      <select className={sel} value={sp.get("status") ?? ""} onChange={(e) => set("status", e.target.value)}>
+      <select className={sel("status")} value={sp.get("status") ?? ""} onChange={(e) => set("status", e.target.value)}>
         <option value="">Open (not published or done)</option>
         <option value="all">All statuses</option>
         {ALL_STATUSES.map((s) => (
@@ -136,7 +140,7 @@ export function TaskFilters({
           </option>
         ))}
       </select>
-      <select className={sel} value={sp.get("deadline") ?? ""} onChange={(e) => set("deadline", e.target.value)}>
+      <select className={sel("deadline")} value={sp.get("deadline") ?? ""} onChange={(e) => set("deadline", e.target.value)}>
         <option value="">Any deadline</option>
         {DEADLINE_FILTERS.map((d) => (
           <option key={d.value} value={d.value}>
@@ -144,15 +148,15 @@ export function TaskFilters({
           </option>
         ))}
       </select>
-      <select className={sel} value={sp.get("sort") ?? ""} onChange={(e) => set("sort", e.target.value)}>
+      <select className={sel("sort")} value={sp.get("sort") ?? ""} onChange={(e) => set("sort", e.target.value)}>
         <option value="">Sort: deadline</option>
         <option value="priority">Sort: priority</option>
         <option value="publish">Sort: publish date</option>
         <option value="updated">Sort: recently updated</option>
       </select>
       {active && (
-        <button onClick={() => router.replace(pathname)} className="btn-ghost">
-          Clear
+        <button onClick={() => router.replace(pathname)} className="btn-ghost shrink-0">
+          <X className="h-3.5 w-3.5" /> Clear
         </button>
       )}
     </div>

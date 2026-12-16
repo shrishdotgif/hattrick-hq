@@ -40,7 +40,7 @@ export function FieldsAdmin({ options, fields }: { options: TaskOption[]; fields
         </p>
       )}
       <section className="space-y-2">
-        <h2 className="font-semibold">Pick-lists</h2>
+        <h2 className="section-title">Pick-lists</h2>
         <p className="text-sm text-zinc-500">
           The choices every client starts with. Each client can turn options off or add its own on its Fields tab. Renaming an option renames it on every task that uses it. Removing one leaves it on the tasks that already have it.
         </p>
@@ -87,7 +87,7 @@ function OptionList({ kind, title, hint, options, disabled }: { kind: OptionKind
           Add
         </button>
       </form>
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {error && <p className="mt-2 text-xs text-rose-600">{error}</p>}
     </div>
   );
 }
@@ -120,7 +120,7 @@ function OptionRow({
           {option.label}
         </button>
         {colors && (
-          <div className="absolute left-0 z-20 mt-1 flex w-56 flex-wrap gap-1 rounded-lg border border-zinc-200 bg-white p-2 shadow-lg">
+          <div className="absolute left-0 z-20 mt-1 flex w-56 flex-wrap gap-1 rounded-lg border border-zinc-200 bg-white p-2 shadow-pop">
             {Object.entries(OPTION_COLORS).map(([key, cls]) => (
               <button
                 key={key}
@@ -155,7 +155,7 @@ function OptionRow({
         onBlur={() => name.trim() && name !== option.label && run(() => renameOption(option.id, name))}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         aria-label={`Rename ${option.label}`}
-        className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 py-0.5 text-sm outline-none hover:border-zinc-200 focus:border-zinc-300"
+        className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 py-0.5 text-sm outline-none hover:border-zinc-200 focus:border-brand-400 focus:bg-white"
       />
       <span className="flex gap-0.5 text-zinc-400 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
         <button type="button" disabled={disabled || !onUp} onClick={onUp} className="rounded px-1 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30" aria-label="Move up">
@@ -168,7 +168,7 @@ function OptionRow({
           type="button"
           disabled={disabled}
           onClick={() => confirm(`Remove "${option.label}" from the list? Tasks that already use it keep it.`) && run(() => deleteOption(option.id))}
-          className="rounded px-1 hover:bg-red-50 hover:text-red-600"
+          className="rounded px-1 hover:bg-rose-50 hover:text-rose-600"
           aria-label={`Remove ${option.label}`}
         >
           ×
@@ -189,7 +189,7 @@ function CustomFields({ fields, disabled }: { fields: TaskField[]; disabled: boo
   const archived = fields.filter((f) => f.archived);
   return (
     <section className="space-y-2">
-      <h2 className="font-semibold">Custom fields</h2>
+      <h2 className="section-title">Custom fields</h2>
       <p className="text-sm text-zinc-500">
         Extra fields shown on every client&apos;s tasks, below the built-in ones. A client can turn one off on its Fields tab. Only the team sees them. Archiving a field takes it off tasks but keeps its values, so you can restore it.
       </p>
@@ -247,7 +247,7 @@ function CustomFields({ fields, disabled }: { fields: TaskField[]; disabled: boo
           Add field
         </button>
       </form>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-rose-600">{error}</p>}
       {archived.length > 0 && (
         <div className="space-y-1 pt-2">
           <h3 className="text-sm font-medium text-zinc-600">Archived fields</h3>
@@ -261,7 +261,7 @@ function CustomFields({ fields, disabled }: { fields: TaskField[]; disabled: boo
               </button>
               <button
                 type="button"
-                className="btn-ghost text-red-600"
+                className="btn-ghost text-rose-600"
                 disabled={disabled || pending}
                 onClick={() => confirm(`Delete "${f.name}" for good? Its values on tasks can't be brought back.`) && run(() => deleteField(f.id))}
               >
@@ -302,7 +302,7 @@ function FieldRow({
           onBlur={() => name.trim() && name !== field.name && run(() => updateField(field.id, { name }))}
           onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
           aria-label={`Rename ${field.name}`}
-          className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 py-1 text-sm font-medium outline-none hover:border-zinc-200 focus:border-zinc-300"
+          className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 py-1 text-sm font-medium outline-none hover:border-zinc-200 focus:border-brand-400 focus:bg-white"
         />
         <span className="chip bg-zinc-100 text-zinc-600">{FIELD_TYPES.find((t) => t.value === field.type)?.label}</span>
         {hasOptions(field.type) && (

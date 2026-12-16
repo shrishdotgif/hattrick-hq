@@ -8,7 +8,7 @@ import { optionLabels } from "@/lib/field-setup";
 import { columnFor, monthRange } from "@/lib/calendar";
 import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
-import { ClientDot, INTERNAL_COLOR } from "@/components/badges";
+import { ClientDot, ClientMark, INTERNAL_COLOR } from "@/components/badges";
 
 export default async function CalendarPage({ searchParams }: PageProps<"/calendar">) {
   const meId = await getUserId();
@@ -28,9 +28,23 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   ]);
   const clientIds = new Set(g("client") ? [g("client")!] : clients.map((c) => c.id));
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="page-title">Combined calendar</h1>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="page-title">Calendar</h1>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            {clients.map((c) => (
+              <span key={c.id} className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600">
+                <ClientMark client={c} size={c.logo_key ? 16 : 10} /> {c.name}
+              </span>
+            ))}
+            {internal && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-700">
+                <ClientDot color={INTERNAL_COLOR} /> Internal &amp; ops (by deadline)
+              </span>
+            )}
+          </div>
+        </div>
         <Suspense>
           <CalendarFilters
             clients={clients}
@@ -41,18 +55,6 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
             categories={internal && g("client") === "internal" ? options.filter((o) => o.kind === "category").map((o) => o.label) : []}
           />
         </Suspense>
-      </div>
-      <div className="flex flex-wrap gap-3">
-        {clients.map((c) => (
-          <span key={c.id} className="inline-flex items-center gap-1.5 text-xs text-zinc-600">
-            <ClientDot color={c.color} /> {c.name}
-          </span>
-        ))}
-        {internal && (
-          <span className="inline-flex items-center gap-1.5 text-xs text-violet-700">
-            <ClientDot color={INTERNAL_COLOR} /> Internal &amp; ops (by deadline)
-          </span>
-        )}
       </div>
       <Suspense>
         <Calendar
