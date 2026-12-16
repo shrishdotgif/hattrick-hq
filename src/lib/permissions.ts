@@ -1,0 +1,140 @@
+/** Roles and what they allow. Shared by server and browser code; the database enforces the same rules. */
+
+export type DeleteScope = "any" | "own" | "none";
+
+export type Role = {
+  id: string;
+  name: string;
+  builtin: "admin" | "manager" | "member" | null;
+  all_clients: boolean;
+  create_tasks: boolean;
+  edit_tasks: boolean;
+  approve_status: boolean;
+  send_to_client: boolean;
+  delete_tasks: DeleteScope;
+  upload_files: boolean;
+  approve_files: boolean;
+  delete_comments: boolean;
+  manage_team: boolean;
+  manage_clients: boolean;
+  manage_roles: boolean;
+};
+
+export type BoolPerm = Exclude<keyof Role, "id" | "name" | "builtin" | "delete_tasks">;
+
+type Row =
+  | { kind: "bool"; key: BoolPerm; label: string; hint?: string }
+  | { kind: "clients"; key: "all_clients"; label: string; hint?: string }
+  | { kind: "delete"; key: "delete_tasks"; label: string; hint?: string };
+
+export const PERMISSION_GROUPS: { title: string; rows: Row[] }[] = [
+  {
+    title: "Clients",
+    rows: [{ kind: "clients", key: "all_clients", label: "Which clients they see", hint: "Otherwise only the clients they're added to" }],
+  },
+  {
+    title: "Tasks",
+    rows: [
+      { kind: "bool", key: "create_tasks", label: "Create tasks" },
+      { kind: "bool", key: "edit_tasks", label: "Edit task details", hint: "Title, brief, dates, caption, assignee" },
+      { kind: "bool", key: "approve_status", label: "Mark as Approved, Scheduled or Published", hint: "Other status changes are open to everyone" },
+      { kind: "bool", key: "send_to_client", label: "Send to client", hint: "Makes a post visible in the client portal" },
+      { kind: "delete", key: "delete_tasks", label: "Delete tasks" },
+    ],
+  },
+  {
+    title: "Files and comments",
+    rows: [
+      { kind: "bool", key: "upload_files", label: "Upload, rename and delete files" },
+      { kind: "bool", key: "approve_files", label: "Approve files internally" },
+      { kind: "bool", key: "delete_comments", label: "Delete other people’s comments" },
+    ],
+  },
+  {
+    title: "Admin",
+    rows: [
+      { kind: "bool", key: "manage_team", label: "Invite people and change their roles", hint: "People and Invite tabs" },
+      { kind: "bool", key: "manage_clients", label: "Add, edit and archive clients", hint: "Clients tab" },
+      { kind: "bool", key: "manage_roles", label: "Manage roles", hint: "This tab" },
+    ],
+  },
+];
+
+export const DELETE_SCOPES: { value: DeleteScope; label: string }[] = [
+  { value: "any", label: "Any task" },
+  { value: "own", label: "Their own" },
+  { value: "none", label: "None" },
+];
+
+/** Every permission a new role copies from another. */
+export const ROLE_FIELDS = [
+  "all_clients", "create_tasks", "edit_tasks", "approve_status", "send_to_client", "delete_tasks",
+  "upload_files", "approve_files", "delete_comments", "manage_team", "manage_clients", "manage_roles",
+] as const;
+
+export const isAdminRole = (r: Pick<Role, "builtin"> | null | undefined) => r?.builtin === "admin";
+
+export function canManageAnything(r: Role | null | undefined) {
+  return !!r && (r.manage_team || r.manage_clients || r.manage_roles);
+}
+
+export function canDeleteTask(r: Role | null | undefined, createdBy: string | null, meId: string) {
+  if (!r) return false;
+  return r.delete_tasks === "any" || (r.delete_tasks === "own" && createdBy === meId);
+}
+
+/** One line for the invite form: what someone with this role can do. */
+export function roleSummary(r: Role) {
+  if (isAdminRole(r)) return "Everything, on all clients.";
+  const where = r.all_clients ? "All clients." : "Only the clients they're added to.";
+  const cant = [
+    !r.create_tasks && "create tasks",
+    !r.edit_tasks && "edit tasks",
+    !r.upload_files && "upload files",
+    !r.approve_status && !r.approve_files ? "approve" : !r.approve_status ? "approve tasks" : !r.approve_files ? "approve files" : false,
+    !r.send_to_client && "send to client",
+  ].filter(Boolean) as string[];
+  const manages = [r.manage_team && "the team", r.manage_clients && "clients", r.manage_roles && "roles"].filter(Boolean) as string[];
+  const parts = [where];
+  parts.push(cant.length ? `Can't ${joinOr(cant)}.` : "Can do all task work.");
+  if (manages.length) parts.push(`Also manages ${joinAnd(manages)}.`);
+  return parts.join(" ");
+}
+
+function joinOr(xs: string[]) {
+  return xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`;
+}
+function joinAnd(xs: string[]) {
+  return xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+}
+
+/** Admin first, then Manager and Member, then your own roles A to Z. */
+export function sortRoles<T extends Pick<Role, "name" | "builtin">>(roles: T[]) {
+  const rank = (r: T) => (r.builtin === "admin" ? 0 : r.builtin === "manager" ? 1 : r.builtin === "member" ? 2 : 3);
+  return [...roles].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+}
+
+/**
+ * What Admin / Manager / Member allowed before roles existed. Used only until
+ * the roles migration has been run, so nobody loses access in between.
+ */
+export function legacyRole(appRole: string): Role {
+  const admin = appRole === "admin";
+  return {
+    id: `legacy-${appRole}`,
+    name: admin ? "Admin" : appRole === "manager" ? "Manager" : "Member",
+    builtin: admin ? "admin" : appRole === "manager" ? "manager" : "member",
+    all_clients: admin,
+    create_tasks: true,
+    edit_tasks: true,
+    approve_status: true,
+    send_to_client: true,
+    delete_tasks: appRole === "member" ? "own" : "any",
+    upload_files: true,
+    approve_files: true,
+    delete_comments: admin,
+    manage_team: admin,
+    manage_clients: admin,
+    manage_roles: admin,
+  };
+}

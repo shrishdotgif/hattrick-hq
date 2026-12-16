@@ -2,55 +2,35 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/auth";
+import { requirePerm } from "@/lib/auth";
 import { sendEmail, siteUrl } from "@/lib/email";
-import { JOB_ROLES, cleanJobRole } from "@/lib/constants";
+import { cleanJobRole } from "@/lib/constants";
+import { DELETE_SCOPES, ROLE_FIELDS, type Role } from "@/lib/permissions";
+
+/** Postgres / PostgREST codes for "the roles table doesn't exist yet". */
+const MISSING_TABLE = new Set(["42P01", "42703", "PGRST200", "PGRST204", "PGRST205"]);
+const NEEDS_MIGRATION =
+  "Roles need a one-time database update: run supabase/migrations/0004_roles_permissions.sql in the Supabase SQL Editor.";
+const friendly = (e: { code?: string; message: string }) =>
+  e.code && MISSING_TABLE.has(e.code) ? NEEDS_MIGRATION : e.code === "23505" ? "A role with that name already exists" : e.message;
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-/** Postgres / PostgREST codes for "the job_roles table doesn't exist yet". */
-const MISSING_TABLE = new Set(["42P01", "PGRST205"]);
-const NEEDS_MIGRATION =
-  "Custom roles need a one-time database update: run supabase/migrations/0003_custom_job_roles.sql in the Supabase SQL Editor.";
-
-/**
- * Save a role to the shared list if it's new. Returns the stored spelling
- * (an existing role with different capitals wins) or an error.
- */
-async function saveJobRole(supabase: Supabase, raw: string, meId: string): Promise<{ name: string } | { error: string }> {
-  const name = cleanJobRole(raw);
+/** Make a role named `rawName` with the same access as `copyFromId`. */
+async function insertRole(supabase: Supabase, rawName: string, copyFromId: string) {
+  const name = cleanJobRole(rawName);
   if (!name) return { error: "Enter a role name" };
-  const builtIn = JOB_ROLES.find((r) => r.toLowerCase() === name.toLowerCase());
-  if (builtIn) return { name: builtIn };
-  const { data: existing, error: readError } = await supabase.from("job_roles").select("name").ilike("name", name.replace(/[\\%_]/g, "\\$&"));
-  if (readError) return { error: MISSING_TABLE.has(readError.code) ? NEEDS_MIGRATION : readError.message };
-  if (existing && existing.length) return { name: existing[0].name };
-  const { error } = await supabase.from("job_roles").insert({ name, created_by: meId });
-  if (error) return { error: MISSING_TABLE.has(error.code) ? NEEDS_MIGRATION : error.message };
-  return { name };
-}
-
-export async function addJobRole(raw: string) {
-  const me = await requireAdmin();
-  const supabase = await createClient();
-  const r = await saveJobRole(supabase, raw, me.id);
-  if ("error" in r) return r;
-  revalidatePath("/", "layout");
-  return { ok: true, name: r.name };
-}
-
-/** Removes a custom role from the list. People and tasks that already have it keep it. */
-export async function deleteJobRole(name: string) {
-  await requireAdmin();
-  const supabase = await createClient();
-  const { error } = await supabase.from("job_roles").delete().eq("name", name);
-  if (error) return { error: MISSING_TABLE.has(error.code) ? NEEDS_MIGRATION : error.message };
-  revalidatePath("/", "layout");
-  return { ok: true };
+  const { data: base, error: readError } = await supabase.from("roles").select("*").eq("id", copyFromId).single();
+  if (readError || !base) return { error: readError ? friendly(readError) : "Pick a role to copy access from" };
+  const row: Record<string, unknown> = { name };
+  for (const f of ROLE_FIELDS) row[f] = (base as Role)[f];
+  const { data, error } = await supabase.from("roles").insert(row).select("id,name").single();
+  if (error) return { error: friendly(error) };
+  return { id: data.id as string, name: data.name as string };
 }
 
 export async function createClientAccount(form: FormData) {
-  await requireAdmin();
+  await requirePerm("manage_clients");
   const name = String(form.get("name") ?? "").trim();
   const color = String(form.get("color") ?? "#6366f1");
   if (!name) return { error: "Name is required" };
@@ -62,7 +42,7 @@ export async function createClientAccount(form: FormData) {
 }
 
 export async function updateClientAccount(id: string, patch: { name?: string; color?: string; archived?: boolean }) {
-  await requireAdmin();
+  await requirePerm("manage_clients");
   const supabase = await createClient();
   const { error } = await supabase.from("clients").update(patch).eq("id", id);
   if (error) return { error: error.message };
@@ -71,25 +51,40 @@ export async function updateClientAccount(id: string, patch: { name?: string; co
 }
 
 export async function inviteUser(form: FormData) {
-  const me = await requireAdmin();
+  const me = await requirePerm("manage_team");
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const kind = form.get("kind") === "client" ? "client" : "team";
-  const app_role = kind === "client" ? "member" : String(form.get("app_role") ?? "member");
-  if (!["admin", "manager", "member"].includes(app_role)) return { error: "Pick an access level" };
-  let job_role = kind === "client" ? null : cleanJobRole(String(form.get("job_role") ?? "")) || null;
   const client_ids = form.getAll("client_ids").map(String).filter(Boolean);
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: "Enter a valid email" };
   if (kind === "client" && client_ids.length === 0) return { error: "Pick the client this person belongs to" };
   const supabase = await createClient();
-  if (job_role && form.get("new_job_role") === "1") {
-    const r = await saveJobRole(supabase, job_role, me.id);
-    if ("error" in r) return r;
-    job_role = r.name;
+
+  let role_id: string | null = null;
+  let newRole = false;
+  if (kind === "team") {
+    const newName = String(form.get("new_role_name") ?? "").trim();
+    if (newName) {
+      if (!me.role?.manage_roles) return { error: "Your role can't create roles" };
+      const r = await insertRole(supabase, newName, String(form.get("copy_from") ?? ""));
+      if ("error" in r) return r;
+      role_id = r.id;
+      newRole = true;
+    } else {
+      role_id = String(form.get("role_id") ?? "") || null;
+      if (!role_id) return { error: "Pick a role" };
+    }
   }
   const { error } = await supabase
     .from("invites")
-    .upsert({ email, kind, app_role, job_role, client_ids, invited_by: me.id });
-  if (error) return { error: error.message };
+    .upsert({ email, kind, role_id, client_ids, invited_by: me.id });
+  if (error) return { error: friendly(error) };
+  await sendInviteEmail(email, kind);
+  if (newRole) revalidatePath("/", "layout");
+  else revalidatePath("/admin");
+  return { ok: true };
+}
+
+async function sendInviteEmail(email: string, kind: string) {
   await sendEmail(
     [email],
     "You're invited to Hattrick HQ",
@@ -97,14 +92,29 @@ export async function inviteUser(form: FormData) {
       kind === "team" ? " with your Google account" : " with this email address"
     }.</p>`,
   );
-  // A new role shows up in task forms and filters too, so refresh everything.
-  if (form.get("new_job_role") === "1") revalidatePath("/", "layout");
-  else revalidatePath("/admin");
+}
+
+/** Change a pending invite's role or clients before they sign in. */
+export async function updateInvite(email: string, patch: { role_id?: string; client_ids?: string[] }) {
+  await requirePerm("manage_team");
+  const supabase = await createClient();
+  const { error } = await supabase.from("invites").update(patch).eq("email", email);
+  if (error) return { error: friendly(error) };
+  revalidatePath("/admin");
+  return { ok: true };
+}
+
+export async function resendInvite(email: string) {
+  await requirePerm("manage_team");
+  const supabase = await createClient();
+  const { data } = await supabase.from("invites").select("kind").eq("email", email).maybeSingle();
+  if (!data) return { error: "That invite no longer exists" };
+  await sendInviteEmail(email, data.kind);
   return { ok: true };
 }
 
 export async function deleteInvite(email: string) {
-  await requireAdmin();
+  await requirePerm("manage_team");
   const supabase = await createClient();
   const { error } = await supabase.from("invites").delete().eq("email", email);
   if (error) return { error: error.message };
@@ -113,7 +123,7 @@ export async function deleteInvite(email: string) {
 }
 
 export async function setMembership(clientId: string, userId: string, member: boolean) {
-  await requireAdmin();
+  await requirePerm("manage_team");
   const supabase = await createClient();
   const { error } = member
     ? await supabase.from("client_members").upsert({ client_id: clientId, user_id: userId })
@@ -123,25 +133,72 @@ export async function setMembership(clientId: string, userId: string, member: bo
   return { ok: true };
 }
 
-export async function updateProfile(userId: string, patch: { app_role?: string; job_role?: string | null }) {
-  const me = await requireAdmin();
-  if (userId === me.id && patch.app_role && patch.app_role !== "admin") {
-    return { error: "You can't remove your own admin role" };
-  }
+/** Give someone a different role. The database stops the last Admin being removed. */
+export async function setPersonRole(userId: string, roleId: string) {
+  await requirePerm("manage_team");
   const supabase = await createClient();
-  const { error } = await supabase.from("profiles").update(patch).eq("id", userId);
-  if (error) return { error: error.message };
+  const { error } = await supabase.from("profiles").update({ role_id: roleId }).eq("id", userId);
+  if (error) return { error: friendly(error) };
   revalidatePath("/", "layout");
   return { ok: true };
 }
 
 export async function removeUser(userId: string) {
-  const me = await requireAdmin();
+  const me = await requirePerm("manage_team");
   if (userId === me.id) return { error: "You can't remove yourself" };
   const supabase = await createClient();
   // Removing all memberships revokes access to every client; the profile stays for history.
   const { error } = await supabase.from("client_members").delete().eq("user_id", userId);
   if (error) return { error: error.message };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Roles
+// ---------------------------------------------------------------------------
+
+export async function createRole(name: string, copyFromId: string) {
+  await requirePerm("manage_roles");
+  const supabase = await createClient();
+  const r = await insertRole(supabase, name, copyFromId);
+  if ("error" in r) return r;
+  revalidatePath("/", "layout");
+  return { ok: true, id: r.id };
+}
+
+export async function renameRole(id: string, raw: string) {
+  await requirePerm("manage_roles");
+  const name = cleanJobRole(raw);
+  if (!name) return { error: "Enter a role name" };
+  const supabase = await createClient();
+  const { error } = await supabase.from("roles").update({ name }).eq("id", id);
+  if (error) return { error: friendly(error) };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+type PermValue = boolean | "any" | "own" | "none";
+
+export async function setRolePermission(id: string, key: (typeof ROLE_FIELDS)[number], value: PermValue) {
+  await requirePerm("manage_roles");
+  if (!ROLE_FIELDS.includes(key)) return { error: "Unknown permission" };
+  if (key === "delete_tasks" ? !DELETE_SCOPES.some((d) => d.value === value) : typeof value !== "boolean") {
+    return { error: "Invalid value" };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.from("roles").update({ [key]: value }).eq("id", id);
+  if (error) return { error: friendly(error) };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Delete a role, moving its people, invites and tasks to another role first. */
+export async function deleteRole(id: string, moveTo: string) {
+  await requirePerm("manage_roles");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_role", { rid: id, move_to: moveTo });
+  if (error) return { error: friendly(error) };
   revalidatePath("/", "layout");
   return { ok: true };
 }

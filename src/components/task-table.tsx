@@ -3,8 +3,11 @@ import type { TaskRow } from "@/lib/queries";
 import { fmtDate, isOverdue } from "@/lib/dates";
 import { Avatar, ClientTag, PriorityBadge } from "./badges";
 import { StatusSelect } from "./status-select";
+import { getMe } from "@/lib/auth";
 
-export function TaskTable({ tasks, showClient = true }: { tasks: TaskRow[]; showClient?: boolean }) {
+export async function TaskTable({ tasks, showClient = true }: { tasks: TaskRow[]; showClient?: boolean }) {
+  const me = await getMe();
+  const canSignOff = me.role ? me.role.approve_status : true;
   if (tasks.length === 0) {
     return <div className="card p-10 text-center text-sm text-zinc-500">No tasks match these filters.</div>;
   }
@@ -52,7 +55,7 @@ export function TaskTable({ tasks, showClient = true }: { tasks: TaskRow[]; show
                 <PriorityBadge priority={t.priority} />
               </td>
               <td className="px-3 py-2.5">
-                <StatusSelect taskId={t.id} status={t.status} />
+                <StatusSelect taskId={t.id} status={t.status} canSignOff={canSignOff} />
               </td>
               <td className={`px-3 py-2.5 text-xs ${isOverdue(t.deadline, t.status) ? "font-semibold text-red-600" : ""}`}>
                 {fmtDate(t.deadline)}

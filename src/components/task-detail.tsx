@@ -8,6 +8,7 @@ import { AssetGrid } from "@/components/asset-grid";
 import { AssetUploader } from "@/components/asset-uploader";
 import { ClientTag, PriorityBadge, StatusBadge } from "@/components/badges";
 import { timeAgo } from "@/lib/dates";
+import { canDeleteTask } from "@/lib/permissions";
 import { CopyLinkButton } from "@/components/copy-link-button";
 
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
@@ -18,7 +19,8 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
   const { task, comments, assets, commentCounts, captions, clientPeople } = data;
   const people = mergePeople(team, clientPeople);
   const byId = new Map(people.map((p) => [p.id, p]));
-  const canDelete = me.app_role !== "member" || task.created_by === me.id;
+  const canDelete = canDeleteTask(me.role, task.created_by, me.id);
+  const canUpload = !!me.role?.upload_files;
 
   return (
     <div className="space-y-4">
@@ -48,7 +50,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
           )}
         </div>
       </div>
-      <TitleEditor task={task} />
+      <TitleEditor task={task} editable={!!me.role?.edit_tasks} />
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="space-y-6">
           {task.caption && (
@@ -78,16 +80,16 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
             <h2 className="mb-3 font-semibold">Assets</h2>
             <div className="space-y-4">
               <AssetGrid assets={assets} hrefBase={`/tasks/${task.id}/assets/`} commentCounts={commentCounts} />
-              <AssetUploader taskId={task.id} />
+              {canUpload && <AssetUploader taskId={task.id} />}
             </div>
           </section>
           <section className="card p-5">
             <h2 className="mb-3 font-semibold">Comments</h2>
-            <CommentThread taskId={task.id} comments={comments} people={people} me={me} canChooseVisibility />
+            <CommentThread taskId={task.id} comments={comments} people={people} me={me} canChooseVisibility canDeleteOthers={!!me.role?.delete_comments} />
           </section>
         </div>
         <aside className="card h-fit p-5">
-          <TaskForm task={task} clients={clients} team={team} canDelete={canDelete} roles={roles} />
+          <TaskForm task={task} clients={clients} team={team} canDelete={canDelete} roles={roles} perms={me.role} />
         </aside>
       </div>
     </div>
