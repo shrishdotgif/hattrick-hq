@@ -63,10 +63,18 @@ export async function signUpload(key: string) {
   return getSignedUrl(s3(), new PutObjectCommand({ Bucket: bucket(), Key: key }), { expiresIn: 60 * 30 });
 }
 
-export async function signDownload(key: string, contentType?: string | null) {
+export async function signDownload(key: string, contentType?: string | null, downloadAs?: string) {
   return getSignedUrl(
     s3(),
-    new GetObjectCommand({ Bucket: bucket(), Key: key, ResponseContentType: contentType || undefined }),
+    new GetObjectCommand({
+      Bucket: bucket(),
+      Key: key,
+      ResponseContentType: contentType || undefined,
+      // "Save as" with the original file name, instead of opening in the browser.
+      ResponseContentDisposition: downloadAs
+        ? `attachment; filename="${downloadAs.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(downloadAs)}`
+        : undefined,
+    }),
     { expiresIn: 60 * 60 * 6 },
   );
 }

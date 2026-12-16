@@ -15,7 +15,7 @@ export type CalTask = {
   title: string;
   status: string;
   priority: string;
-  platform: string | null;
+  platforms: string[];
   content_type: string | null;
   date: string; // yyyy-MM-dd for the chosen field
   client: { name: string; color: string } | null;
@@ -158,7 +158,7 @@ export function Calendar({
                       <div className="truncate font-medium text-zinc-900">{t.title}</div>
                       <div className="flex items-center gap-1 truncate text-zinc-500">
                         <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${statusMeta(t.status).color.split(" ")[0]}`} />
-                        {showClient && t.client ? t.client.name : [t.content_type, t.platform].filter(Boolean).join(" · ")}
+                        {showClient && t.client ? t.client.name : [t.content_type, t.platforms.join(" + ")].filter(Boolean).join(" · ")}
                       </div>
                     </Link>
                   ))}

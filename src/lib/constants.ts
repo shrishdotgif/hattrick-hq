@@ -72,3 +72,51 @@ export function priorityMeta(value: string) {
 export const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
 
 export const CLIENT_COLORS = ["#6366f1", "#ec4899", "#f97316", "#10b981", "#0ea5e9", "#a855f7", "#eab308", "#ef4444", "#14b8a6", "#64748b"];
+
+/** Chip colours for pick-list options. An option without its own colour gets one from its name. */
+export const OPTION_COLORS: Record<string, string> = {
+  gray: "bg-zinc-100 text-zinc-700",
+  red: "bg-red-100 text-red-800",
+  orange: "bg-orange-100 text-orange-800",
+  amber: "bg-amber-100 text-amber-800",
+  green: "bg-emerald-100 text-emerald-800",
+  teal: "bg-teal-100 text-teal-800",
+  blue: "bg-blue-100 text-blue-800",
+  violet: "bg-violet-100 text-violet-800",
+  pink: "bg-pink-100 text-pink-800",
+};
+
+const KNOWN: Record<string, string> = {
+  instagram: "pink", facebook: "blue", linkedin: "blue", x: "gray", youtube: "red", tiktok: "gray",
+  pinterest: "red", website: "teal",
+};
+
+export function optionColor(label: string, color?: string | null) {
+  if (color && OPTION_COLORS[color]) return OPTION_COLORS[color];
+  const known = KNOWN[label.toLowerCase()];
+  if (known) return OPTION_COLORS[known];
+  const keys = Object.keys(OPTION_COLORS).filter((k) => k !== "gray");
+  let h = 0;
+  for (const ch of label) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return OPTION_COLORS[keys[h % keys.length]];
+}
+
+export const FIELD_TYPES: { value: import("./types").TaskFieldType; label: string }[] = [
+  { value: "text", label: "Short text" },
+  { value: "long_text", label: "Long text" },
+  { value: "number", label: "Number" },
+  { value: "date", label: "Date" },
+  { value: "select", label: "Single select" },
+  { value: "multi_select", label: "Multiple select" },
+  { value: "person", label: "One person" },
+  { value: "people", label: "Several people" },
+  { value: "link", label: "Link" },
+  { value: "checkbox", label: "Checkbox" },
+];
+
+export const OPTION_KINDS: { value: import("./types").OptionKind; label: string; hint: string }[] = [
+  { value: "platform", label: "Platforms", hint: "Where a post goes. A task can have several." },
+  { value: "format", label: "Formats", hint: "Reel, carousel, story… One per task." },
+  { value: "size", label: "Sizes", hint: "Aspect ratios to deliver. A task can have several." },
+  { value: "tag", label: "Tags", hint: "Content pillars or themes. A task can have several." },
+];

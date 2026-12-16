@@ -9,11 +9,12 @@ import { CLIENT_COLORS } from "@/lib/constants";
 import {
   DELETE_SCOPES, PERMISSION_GROUPS, isAdminRole, roleSummary, type DeleteScope, type Role,
 } from "@/lib/permissions";
-import type { Client, Profile } from "@/lib/types";
+import type { Client, Profile, TaskField, TaskOption } from "@/lib/types";
 import { Avatar, ClientDot } from "./badges";
+import { FieldsAdmin } from "./fields-admin";
 
 type Invite = { email: string; kind: string; role_id?: string | null; job_role: string | null; client_ids: string[] };
-type Tab = "people" | "clients" | "roles" | "invite";
+type Tab = "people" | "clients" | "roles" | "fields" | "invite";
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -40,6 +41,8 @@ export function AdminPanel({
   members,
   invites,
   roles,
+  options = [],
+  fields = [],
 }: {
   me: Profile;
   clients: Client[];
@@ -47,12 +50,15 @@ export function AdminPanel({
   members: { client_id: string; user_id: string }[];
   invites: Invite[];
   roles: Role[];
+  options?: TaskOption[];
+  fields?: TaskField[];
 }) {
   const perms = me.role;
   const tabs = [
     perms?.manage_team && (["people", `People (${people.length})`] as const),
     perms?.manage_clients && (["clients", `Clients (${clients.filter((c) => !c.archived).length})`] as const),
     perms?.manage_roles && (["roles", `Roles (${roles.length})`] as const),
+    perms?.manage_fields && (["fields", "Task fields"] as const),
     perms?.manage_team && (["invite", `Invite${invites.length ? ` (${invites.length} pending)` : ""}`] as const),
   ].filter(Boolean) as (readonly [Tab, string])[];
   const [tab, setTab] = useState<Tab>(tabs[0]?.[0] ?? "people");
@@ -74,6 +80,7 @@ export function AdminPanel({
       {tab === "people" && <People me={me} people={people} clients={active} isMember={isMember} roles={roles} roleById={roleById} />}
       {tab === "clients" && <Clients clients={clients} people={people} isMember={isMember} />}
       {tab === "roles" && migrated && <Roles roles={roles} people={people} invites={invites} />}
+      {tab === "fields" && <FieldsAdmin options={options} fields={fields} />}
       {tab === "invite" && <InviteTab me={me} clients={active} invites={invites} roles={roles} roleById={roleById} />}
     </div>
   );

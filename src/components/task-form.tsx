@@ -2,33 +2,35 @@
 
 import { useState, useTransition } from "react";
 import { createTask, deleteTask, updateTask } from "@/app/actions/tasks";
-import { CONTENT_TYPES, PLATFORMS, PRIORITIES, STATUSES, mergeJobRoles } from "@/lib/constants";
-import type { Client, Profile, Task } from "@/lib/types";
+import { PRIORITIES, STATUSES } from "@/lib/constants";
+import type { Client, CustomValue, Profile, Task, TaskField, TaskOption } from "@/lib/types";
 import type { Role } from "@/lib/permissions";
+import { ChipSelect, PeopleSelect, type ChipOption } from "./chip-select";
 
 const SIGN_OFF = new Set(["approved", "scheduled", "published"]);
 
-/** Role names for the task Role field: the real roles, plus whatever the task already has. */
-function roleOptions(roles: string[], current: string | null | undefined, team: { job_role: string | null }[]) {
-  if (!roles.length) return mergeJobRoles([current, ...team.map((p) => p.job_role)]);
-  const out = [...roles];
-  if (current && !out.some((r) => r.toLowerCase() === current.toLowerCase())) out.push(current);
-  return out;
-}
+type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role">;
 
 type Props = {
   task?: Task;
   clients: Pick<Client, "id" | "name">[];
-  team: Pick<Profile, "id" | "full_name" | "email" | "job_role">[];
+  team: Person[];
   defaultClientId?: string;
   canDelete?: boolean;
-  /** Role names to offer in the Role field. */
-  roles?: string[];
+  /** Pick-lists admins manage (platforms, formats, sizes, tags). */
+  options?: TaskOption[];
+  /** Custom fields admins added. */
+  fields?: TaskField[];
+  /** Campaigns already used, to suggest per client. */
+  campaigns?: { client_id: string; campaign: string }[];
   /** The signed-in person's role; fields it doesn't allow are locked. */
   perms?: Role | null;
 };
 
-export function TaskForm({ task, clients, team, defaultClientId, canDelete, roles = [], perms }: Props) {
+const optionsOf = (options: TaskOption[], kind: TaskOption["kind"]): ChipOption[] =>
+  options.filter((o) => o.kind === kind).map((o) => ({ value: o.label, label: o.label, color: o.color }));
+
+export function TaskForm({ task, clients, team, defaultClientId, canDelete, options = [], fields = [], campaigns = [], perms }: Props) {
   // Editing an existing task needs "Edit task details"; a new task only needs "Create tasks".
   const lock = !!task && perms ? !perms.edit_tasks : false;
   const canSignOff = perms ? perms.approve_status : true;
@@ -36,11 +38,29 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, role
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [role, setRole] = useState(task?.job_role ?? "");
   const [dirty, setDirty] = useState(false);
+  const [clientId, setClientId] = useState(task?.client_id ?? defaultClientId ?? "");
+  const [assignees, setAssignees] = useState<string[]>(task?.assignee_ids ?? []);
+  const [reviewers, setReviewers] = useState<string[]>(task?.reviewer_ids ?? []);
+  const [platforms, setPlatforms] = useState<string[]>(task?.platforms ?? []);
+  const [sizes, setSizes] = useState<string[]>(task?.sizes ?? []);
+  const [tags, setTags] = useState<string[]>(task?.tags ?? []);
+  const [custom, setCustom] = useState<Record<string, CustomValue>>(task?.custom ?? {});
+
+  const touch = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    setDirty(true);
+  };
+
+  const formats = optionsOf(options, "format");
+  const currentFormat = task?.content_type;
+  if (currentFormat && !formats.some((f) => f.value === currentFormat)) formats.push({ value: currentFormat, label: currentFormat });
+  const liveFields = fields.filter((f) => !f.archived || (task?.custom?.[f.id] ?? null) !== null);
+  const clientCampaigns = campaigns.filter((c) => c.client_id === clientId).map((c) => c.campaign);
 
   async function onSubmit(form: FormData) {
     setError(null);
+    form.set("custom", JSON.stringify(custom));
     start(async () => {
       const res = task ? await updateTask(task.id, form) : await createTask(form);
       if (res && "error" in res && res.error) setError(res.error);
@@ -63,7 +83,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, role
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
           <label className="label">Client</label>
-          <select name="client_id" disabled={lock} required defaultValue={task?.client_id ?? defaultClientId ?? ""} className="input">
+          <select name="client_id" disabled={lock} required value={clientId} onChange={(e) => setClientId(e.target.value)} className="input">
             <option value="" disabled>
               Choose a client
             </option>
@@ -74,31 +94,34 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, role
             ))}
           </select>
         </div>
-        <div>
-          <label className="label">Assignee</label>
-          <select
-            name="assignee_id" disabled={lock}
-            defaultValue={task?.assignee_id ?? ""}
+        <div className="col-span-2">
+          <label className="label">Campaign / series</label>
+          <input
+            name="campaign"
+            disabled={lock}
+            defaultValue={task?.campaign ?? ""}
+            list="campaign-suggestions"
+            maxLength={80}
+            placeholder="e.g. Off the Desk"
             className="input"
-            onChange={(e) => {
-              const p = team.find((t) => t.id === e.target.value);
-              if (p?.job_role && !role) setRole(p.job_role);
-            }}
-          >
-            <option value="">Unassigned</option>
-            {team.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.full_name || p.email}
-              </option>
+          />
+          <datalist id="campaign-suggestions">
+            {clientCampaigns.map((c) => (
+              <option key={c} value={c} />
             ))}
-          </select>
+          </datalist>
+        </div>
+        <div className="col-span-2">
+          <label className="label">Assigned to</label>
+          <PeopleSelect name="assignee_ids" people={team} value={assignees} onChange={touch(setAssignees)} disabled={lock} placeholder="Unassigned" />
         </div>
         <div>
-          <label className="label">Role</label>
-          <select name="job_role" disabled={lock} value={role} onChange={(e) => setRole(e.target.value)} className="input">
-            <option value="">—</option>
-            {roleOptions(roles, task?.job_role, team).map((r) => (
-              <option key={r}>{r}</option>
+          <label className="label">Status</label>
+          <select name="status" defaultValue={task?.status ?? "todo"} className="input">
+            {STATUSES.map((s) => (
+              <option key={s.value} value={s.value} disabled={!canSignOff && SIGN_OFF.has(s.value) && s.value !== task?.status}>
+                {s.label}
+              </option>
             ))}
           </select>
         </div>
@@ -113,53 +136,78 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, role
           </select>
         </div>
         <div>
-          <label className="label">Status</label>
-          <select name="status" defaultValue={task?.status ?? "todo"} className="input">
-            {STATUSES.map((s) => (
-              <option key={s.value} value={s.value} disabled={!canSignOff && SIGN_OFF.has(s.value) && s.value !== task?.status}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
           <label className="label">Deadline</label>
           <input type="date" name="deadline" disabled={lock} defaultValue={task?.deadline ?? ""} className="input" />
-        </div>
-        <div>
-          <label className="label">Delivery date</label>
-          <input type="date" name="delivery_date" disabled={lock} defaultValue={task?.delivery_date ?? ""} className="input" />
         </div>
         <div>
           <label className="label">Publish date</label>
           <input type="date" name="publish_date" disabled={lock} defaultValue={task?.publish_date ?? ""} className="input" />
         </div>
         <div>
-          <label className="label">Platform</label>
-          <select name="platform" disabled={lock} defaultValue={task?.platform ?? ""} className="input">
-            <option value="">—</option>
-            {PLATFORMS.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
+          <label className="label">Delivery date</label>
+          <input type="date" name="delivery_date" disabled={lock} defaultValue={task?.delivery_date ?? ""} className="input" />
+        </div>
+        <div>
+          <label className="label">Shoot date</label>
+          <input type="date" name="shoot_date" disabled={lock} defaultValue={task?.shoot_date ?? ""} className="input" />
         </div>
         <div className="col-span-2">
-          <label className="label">Content type</label>
+          <label className="label">Platforms</label>
+          <ChipSelect name="platforms" options={optionsOf(options, "platform")} value={platforms} onChange={touch(setPlatforms)} disabled={lock} placeholder="Pick platforms" />
+        </div>
+        <div>
+          <label className="label">Format</label>
           <select name="content_type" disabled={lock} defaultValue={task?.content_type ?? ""} className="input">
             <option value="">—</option>
-            {CONTENT_TYPES.map((p) => (
-              <option key={p}>{p}</option>
+            {formats.map((f) => (
+              <option key={f.value}>{f.value}</option>
             ))}
           </select>
         </div>
+        <div>
+          <label className="label">Sizes</label>
+          <ChipSelect name="sizes" options={optionsOf(options, "size")} value={sizes} onChange={touch(setSizes)} disabled={lock} placeholder="9:16, 4:5…" colored={false} />
+        </div>
+        <div className="col-span-2">
+          <label className="label">Tags</label>
+          <ChipSelect name="tags" options={optionsOf(options, "tag")} value={tags} onChange={touch(setTags)} disabled={lock} placeholder="Add tags" />
+        </div>
+        <div className="col-span-2">
+          <label className="label">Reviewers</label>
+          <PeopleSelect name="reviewer_ids" people={team} value={reviewers} onChange={touch(setReviewers)} disabled={lock} placeholder="Who signs off internally" />
+        </div>
+        <div className="col-span-2">
+          <label className="label">Live post link</label>
+          <input name="live_url" disabled={lock} defaultValue={task?.live_url ?? ""} placeholder="Paste the published URL" className="input" />
+          {task?.live_url && (
+            <a href={task.live_url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs text-zinc-600 underline hover:text-zinc-900">
+              Open live post ↗
+            </a>
+          )}
+        </div>
+        {liveFields.map((f) => (
+          <div key={f.id} className={f.type === "checkbox" || f.type === "number" || f.type === "date" ? "" : "col-span-2"}>
+            {f.type !== "checkbox" && <label className="label">{f.name}</label>}
+            <CustomFieldInput
+              field={f}
+              value={custom[f.id] ?? null}
+              team={team}
+              disabled={lock}
+              onChange={(v) => {
+                setCustom((c) => ({ ...c, [f.id]: v }));
+                setDirty(true);
+              }}
+            />
+          </div>
+        ))}
       </div>
       <div>
-        <label className="label">Brief / description</label>
+        <label className="label">Brief</label>
         <textarea name="description" disabled={lock} rows={task ? 4 : 3} defaultValue={task?.description ?? ""} className="input" />
       </div>
       <div>
-        <label className="label">Caption (the client can see this once the post is sent to them)</label>
-        <textarea name="caption" disabled={lock} rows={4} defaultValue={task?.caption ?? ""} className="input" />
+        <label className="label">Copy + caption (the client can see this once the post is sent to them)</label>
+        <textarea name="caption" disabled={lock} rows={5} defaultValue={task?.caption ?? ""} className="input" />
       </div>
       {lock && <p className="rounded-lg bg-zinc-50 p-3 text-xs text-zinc-600">Your role can change this task&apos;s status but not its details.</p>}
       {canSend && <input type="hidden" name="client_visible_present" value="1" />}
@@ -169,7 +217,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, role
           <span className="font-medium">Send to client</span>
           <span className="block text-xs text-zinc-600">
             {canSend
-              ? "Shows this post, its caption, assets and the client board in the client\u2019s portal."
+              ? "Shows this post, its caption, deliverables and the client board in the client\u2019s portal. Client files, attachments and links stay internal."
               : "Your role can\u2019t send posts to the client. Ask someone who can."}
           </span>
         </span>
@@ -186,7 +234,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, role
             className="btn-danger ml-auto"
             disabled={pending}
             onClick={() => {
-              if (!confirm("Delete this task and all its assets and comments?")) return;
+              if (!confirm("Delete this task and all its files and comments?")) return;
               start(async () => {
                 const r = await deleteTask(task.id);
                 if (r && "error" in r && r.error) setError(r.error);
@@ -199,6 +247,70 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, role
       </div>
     </form>
   );
+}
+
+/** The input for one custom field, by its type. */
+function CustomFieldInput({
+  field,
+  value,
+  onChange,
+  team,
+  disabled,
+}: {
+  field: TaskField;
+  value: CustomValue;
+  onChange: (v: CustomValue) => void;
+  team: Person[];
+  disabled?: boolean;
+}) {
+  const str = typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
+  const list = Array.isArray(value) ? value : typeof value === "string" && value ? [value] : [];
+  const opts = field.options.map((o) => ({ value: o, label: o }));
+  switch (field.type) {
+    case "long_text":
+      return <textarea className="input" rows={3} disabled={disabled} value={str} onChange={(e) => onChange(e.target.value || null)} />;
+    case "number":
+      return (
+        <input
+          type="number"
+          step="any"
+          className="input"
+          disabled={disabled}
+          value={str}
+          onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+        />
+      );
+    case "date":
+      return <input type="date" className="input" disabled={disabled} value={str} onChange={(e) => onChange(e.target.value || null)} />;
+    case "link":
+      return (
+        <div>
+          <input className="input" disabled={disabled} value={str} placeholder="https://…" onChange={(e) => onChange(e.target.value || null)} />
+          {/^https?:\/\//.test(str) && (
+            <a href={str} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs text-zinc-600 underline">
+              Open ↗
+            </a>
+          )}
+        </div>
+      );
+    case "checkbox":
+      return (
+        <label className="flex h-full items-center gap-2 pt-5 text-sm">
+          <input type="checkbox" disabled={disabled} checked={value === true} onChange={(e) => onChange(e.target.checked)} />
+          {field.name}
+        </label>
+      );
+    case "select":
+      return <ChipSelect options={opts} value={list} onChange={(v) => onChange(v[0] ?? null)} multiple={false} disabled={disabled} />;
+    case "multi_select":
+      return <ChipSelect options={opts} value={list} onChange={(v) => onChange(v.length ? v : null)} disabled={disabled} />;
+    case "person":
+      return <PeopleSelect people={team} value={list} onChange={(v) => onChange(v[0] ?? null)} multiple={false} disabled={disabled} placeholder="Pick someone" />;
+    case "people":
+      return <PeopleSelect people={team} value={list} onChange={(v) => onChange(v.length ? v : null)} disabled={disabled} />;
+    default:
+      return <input className="input" disabled={disabled} value={str} onChange={(e) => onChange(e.target.value || null)} />;
+  }
 }
 
 export function TitleEditor({ task, editable = true }: { task: Task; editable?: boolean }) {

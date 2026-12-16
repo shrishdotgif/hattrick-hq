@@ -35,7 +35,7 @@ export function AssetReview({
   version: AssetVersion;
   comments: Comment[];
   people: Person[];
-  me: Pick<Profile, "id" | "kind">;
+  me: Pick<Profile, "id" | "kind"> & { role?: Profile["role"] };
   taskId: string;
   taskTitle: string;
   backHref: string;
@@ -449,6 +449,10 @@ export function AssetReview({
                 c={c}
                 author={byId.get(c.author_id)}
                 me={me}
+                people={mentionable}
+                byId={byId}
+                readOnly={preview}
+                canDeleteOthers={!!me.role?.delete_comments}
                 active={c.id === activeId}
                 onClick={() => focusComment(c)}
                 extra={
@@ -465,7 +469,7 @@ export function AssetReview({
               />
               <div className="ml-9 mt-1 space-y-1 border-l border-zinc-100 pl-3">
                 {replies(c.id).map((r) => (
-                  <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} />
+                  <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} people={mentionable} byId={byId} readOnly={preview} canDeleteOthers={!!me.role?.delete_comments} />
                 ))}
                 {!preview && (
                   <Composer taskId={taskId} visibility={tab} people={mentionable} parentId={c.id} assetVersionId={version.id} compact />

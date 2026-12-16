@@ -15,9 +15,11 @@ export type Role = {
   upload_files: boolean;
   approve_files: boolean;
   delete_comments: boolean;
+  resolve_comments: boolean;
   manage_team: boolean;
   manage_clients: boolean;
   manage_roles: boolean;
+  manage_fields: boolean;
 };
 
 export type BoolPerm = Exclude<keyof Role, "id" | "name" | "builtin" | "delete_tasks">;
@@ -47,6 +49,7 @@ export const PERMISSION_GROUPS: { title: string; rows: Row[] }[] = [
     rows: [
       { kind: "bool", key: "upload_files", label: "Upload, rename and delete files" },
       { kind: "bool", key: "approve_files", label: "Approve files internally" },
+      { kind: "bool", key: "resolve_comments", label: "Resolve other people’s comments", hint: "Everyone can resolve their own" },
       { kind: "bool", key: "delete_comments", label: "Delete other people’s comments" },
     ],
   },
@@ -56,6 +59,7 @@ export const PERMISSION_GROUPS: { title: string; rows: Row[] }[] = [
       { kind: "bool", key: "manage_team", label: "Invite people and change their roles", hint: "People and Invite tabs" },
       { kind: "bool", key: "manage_clients", label: "Add, edit and archive clients", hint: "Clients tab" },
       { kind: "bool", key: "manage_roles", label: "Manage roles", hint: "This tab" },
+      { kind: "bool", key: "manage_fields", label: "Manage task fields", hint: "Pick-lists and custom fields" },
     ],
   },
 ];
@@ -69,13 +73,14 @@ export const DELETE_SCOPES: { value: DeleteScope; label: string }[] = [
 /** Every permission a new role copies from another. */
 export const ROLE_FIELDS = [
   "all_clients", "create_tasks", "edit_tasks", "approve_status", "send_to_client", "delete_tasks",
-  "upload_files", "approve_files", "delete_comments", "manage_team", "manage_clients", "manage_roles",
+  "upload_files", "approve_files", "delete_comments", "resolve_comments", "manage_team", "manage_clients",
+  "manage_roles", "manage_fields",
 ] as const;
 
 export const isAdminRole = (r: Pick<Role, "builtin"> | null | undefined) => r?.builtin === "admin";
 
 export function canManageAnything(r: Role | null | undefined) {
-  return !!r && (r.manage_team || r.manage_clients || r.manage_roles);
+  return !!r && (r.manage_team || r.manage_clients || r.manage_roles || r.manage_fields);
 }
 
 export function canDeleteTask(r: Role | null | undefined, createdBy: string | null, meId: string) {
@@ -94,7 +99,7 @@ export function roleSummary(r: Role) {
     !r.approve_status && !r.approve_files ? "approve" : !r.approve_status ? "approve tasks" : !r.approve_files ? "approve files" : false,
     !r.send_to_client && "send to client",
   ].filter(Boolean) as string[];
-  const manages = [r.manage_team && "the team", r.manage_clients && "clients", r.manage_roles && "roles"].filter(Boolean) as string[];
+  const manages = [r.manage_team && "the team", r.manage_clients && "clients", r.manage_roles && "roles", r.manage_fields && "task fields"].filter(Boolean) as string[];
   const parts = [where];
   parts.push(cant.length ? `Can't ${joinOr(cant)}.` : "Can do all task work.");
   if (manages.length) parts.push(`Also manages ${joinAnd(manages)}.`);
@@ -133,8 +138,10 @@ export function legacyRole(appRole: string): Role {
     upload_files: true,
     approve_files: true,
     delete_comments: admin,
+    resolve_comments: appRole !== "member",
     manage_team: admin,
     manage_clients: admin,
     manage_roles: admin,
+    manage_fields: admin,
   };
 }

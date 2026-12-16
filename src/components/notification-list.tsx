@@ -7,6 +7,7 @@ import { Avatar } from "./badges";
 const VERB: Record<string, string> = {
   mention: "mentioned you",
   assigned: "assigned you",
+  review_requested: "asked you to review",
   client_comment: "commented on",
   client_decision: "responded on",
 };
@@ -35,7 +36,7 @@ export function NotificationList({
                 {n.task_id && <span className="font-medium">{tasks.get(n.task_id) ?? "a task"}</span>}
                 {!n.read_at && <span className="ml-2 inline-block h-2 w-2 rounded-full bg-indigo-600" />}
               </div>
-              {n.message && n.type !== "assigned" && (
+              {n.message && n.type !== "assigned" && n.type !== "review_requested" && (
                 <p className="mt-0.5 line-clamp-2 text-zinc-600">{plainBody(n.message)}</p>
               )}
               <div className="mt-0.5 text-xs text-zinc-400">{timeAgo(n.created_at)}</div>

@@ -22,19 +22,69 @@ export type Task = {
   description: string | null;
   status: string;
   priority: string;
+  /** First of assignee_ids; kept for older code. */
   assignee_id: string | null;
+  assignee_ids: string[];
+  reviewer_ids: string[];
+  /** No longer shown; role comes from each person's profile. */
   job_role: string | null;
   deadline: string | null;
   delivery_date: string | null;
   publish_date: string | null;
+  shoot_date: string | null;
+  /** First of platforms; kept for older code. */
   platform: string | null;
+  platforms: string[];
+  /** Shown as "Format". */
   content_type: string | null;
+  sizes: string[];
+  tags: string[];
+  campaign: string | null;
+  live_url: string | null;
+  /** Custom field values, by field id. */
+  custom: Record<string, CustomValue>;
   caption: string | null;
   client_visible: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
 };
+
+export type CustomValue = string | number | boolean | string[] | null;
+
+export type TaskFieldType =
+  | "text" | "long_text" | "number" | "date" | "select" | "multi_select" | "person" | "people" | "link" | "checkbox";
+
+/** A field an admin added to every task. */
+export type TaskField = {
+  id: string;
+  name: string;
+  type: TaskFieldType;
+  options: string[];
+  sort: number;
+  archived: boolean;
+};
+
+export type OptionKind = "platform" | "format" | "size" | "tag";
+
+/** One entry of a pick-list admins manage (platforms, formats, sizes, tags). */
+export type TaskOption = { id: string; kind: OptionKind; label: string; color: string | null; sort: number };
+
+/** Client files, attachments and links on a task. Team only. */
+export type TaskFile = {
+  id: string;
+  task_id: string;
+  kind: "client" | "attachment" | "link";
+  name: string;
+  url: string | null;
+  storage_key: string | null;
+  mime: string | null;
+  size_bytes: number | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type Reaction = { user_id: string; emoji: string };
 
 export type Asset = {
   id: string;
@@ -72,6 +122,8 @@ export type Comment = {
   pos_y: number | null;
   drawing: Stroke[] | null;
   resolved: boolean;
+  edited_at?: string | null;
+  reactions?: Reaction[];
   created_at: string;
 };
 

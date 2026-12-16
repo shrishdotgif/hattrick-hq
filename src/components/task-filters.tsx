@@ -10,12 +10,19 @@ export function TaskFilters({
   team,
   hide = [],
   roles = [],
+  platforms = [],
+  tags = [],
+  campaigns = [],
 }: {
   clients: Pick<Client, "id" | "name">[];
   team: Pick<Profile, "id" | "full_name" | "email">[];
   hide?: ("client" | "assignee")[];
   /** Internal roles to offer (built-in + custom). */
   roles?: string[];
+  platforms?: string[];
+  tags?: string[];
+  /** Campaign names in use (for the clients shown). */
+  campaigns?: string[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -66,11 +73,35 @@ export function TaskFilters({
         </select>
       )}
       <select className={sel} value={sp.get("role") ?? ""} onChange={(e) => set("role", e.target.value)}>
-        <option value="">All roles</option>
+        <option value="">Any role</option>
         {(roles.length ? [...new Set([...roles, sp.get("role") ?? ""].filter(Boolean))] : mergeJobRoles([sp.get("role")])).map((r) => (
           <option key={r}>{r}</option>
         ))}
       </select>
+      {platforms.length > 0 && (
+        <select className={sel} value={sp.get("platform") ?? ""} onChange={(e) => set("platform", e.target.value)}>
+          <option value="">Any platform</option>
+          {withCurrent(platforms, sp.get("platform")).map((p) => (
+            <option key={p}>{p}</option>
+          ))}
+        </select>
+      )}
+      {campaigns.length > 0 && (
+        <select className={sel} value={sp.get("campaign") ?? ""} onChange={(e) => set("campaign", e.target.value)}>
+          <option value="">Any campaign</option>
+          {withCurrent(campaigns, sp.get("campaign")).map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      )}
+      {tags.length > 0 && (
+        <select className={sel} value={sp.get("tag") ?? ""} onChange={(e) => set("tag", e.target.value)}>
+          <option value="">Any tag</option>
+          {withCurrent(tags, sp.get("tag")).map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+      )}
       <select className={sel} value={sp.get("priority") ?? ""} onChange={(e) => set("priority", e.target.value)}>
         <option value="">Any priority</option>
         <option value="urgent,high">Urgent + High</option>
@@ -110,4 +141,9 @@ export function TaskFilters({
       )}
     </div>
   );
+}
+
+/** Keep a value picked from a link in the list even if it's no longer an option. */
+function withCurrent(list: string[], current: string | null) {
+  return current && !list.includes(current) ? [...list, current] : list;
 }

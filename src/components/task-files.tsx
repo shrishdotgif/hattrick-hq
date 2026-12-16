@@ -1,0 +1,387 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { addLink, deleteFile, requestFileUpload, saveFile } from "@/app/actions/files";
+import { diagnoseUpload } from "@/app/actions/assets";
+import type { TaskFile } from "@/lib/types";
+import { BLOCKED, putWithProgress } from "./asset-uploader";
+
+type Kind = "client" | "attachment";
+
+const SECTIONS: { kind: Kind | "link"; title: string; hint: string }[] = [
+  { kind: "client", title: "Client files", hint: "Raw footage, logos, brand kit the client sent" },
+  { kind: "attachment", title: "Attachments", hint: "Scripts, decks, subtitles, briefs" },
+  { kind: "link", title: "Links", hint: "Drive folders, references, inspiration" },
+];
+
+const TEXT_EXT = /\.(txt|srt|vtt|csv|md|json|xml|html?|css|js|ts|log|ass|ssa|sbv|rtf)$/i;
+
+/** How a file can be shown on the page. */
+function previewKind(f: TaskFile): "image" | "video" | "audio" | "pdf" | "text" | null {
+  const m = f.mime ?? "";
+  if (m.startsWith("image/") && !/photoshop|tiff/.test(m)) return "image";
+  if (m.startsWith("video/")) return "video";
+  if (m.startsWith("audio/")) return "audio";
+  if (m === "application/pdf" || /\.pdf$/i.test(f.name)) return "pdf";
+  if (m.startsWith("text/") || m === "application/json" || TEXT_EXT.test(f.name)) return "text";
+  return null;
+}
+
+function fmtSize(n: number | null) {
+  if (!n) return "";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 ** 2) return `${(n / 1024).toFixed(0)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+}
+
+function ext(name: string) {
+  const m = /\.([a-z0-9]{1,5})$/i.exec(name);
+  return m ? m[1].toUpperCase() : "FILE";
+}
+
+export function TaskFiles({
+  taskId,
+  files,
+  canUpload,
+  canEditLinks,
+  meId,
+}: {
+  taskId: string;
+  files: TaskFile[];
+  canUpload: boolean;
+  canEditLinks: boolean;
+  meId: string;
+}) {
+  const [preview, setPreview] = useState<TaskFile | null>(null);
+  const list = (k: Kind | "link") => files.filter((f) => f.kind === k);
+  return (
+    <section className="card grid gap-6 p-5 md:grid-cols-3">
+      {SECTIONS.map((s) => (
+        <div key={s.kind} className="min-w-0">
+          <div className="mb-0.5 flex items-center justify-between gap-2">
+            <h2 className="font-semibold">{s.title}</h2>
+            {s.kind !== "link" && list(s.kind).length > 1 && <DownloadAll files={list(s.kind)} />}
+          </div>
+          <p className="mb-3 text-xs text-zinc-500">{s.hint} · team only</p>
+          {s.kind === "link" ? (
+            <Links taskId={taskId} links={list("link")} canEdit={canEditLinks} meId={meId} />
+          ) : (
+            <FileList taskId={taskId} kind={s.kind} files={list(s.kind)} canUpload={canUpload} meId={meId} onPreview={setPreview} />
+          )}
+        </div>
+      ))}
+      {preview && <Preview file={preview} onClose={() => setPreview(null)} />}
+    </section>
+  );
+}
+
+function DownloadAll({ files }: { files: TaskFile[] }) {
+  return (
+    <button
+      type="button"
+      className="text-xs text-zinc-500 hover:text-zinc-900"
+      onClick={() => {
+        // One download per file, a moment apart so the browser doesn't drop any.
+        files.forEach((f, i) =>
+          setTimeout(() => {
+            const a = document.createElement("a");
+            a.href = `/api/files/${f.id}?download`;
+            a.download = f.name;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          }, i * 400),
+        );
+      }}
+    >
+      Download all
+    </button>
+  );
+}
+
+function FileList({
+  taskId,
+  kind,
+  files,
+  canUpload,
+  meId,
+  onPreview,
+}: {
+  taskId: string;
+  kind: Kind;
+  files: TaskFile[];
+  canUpload: boolean;
+  meId: string;
+  onPreview: (f: TaskFile) => void;
+}) {
+  const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
+  const [progress, setProgress] = useState<{ name: string; p: number }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [drag, setDrag] = useState(false);
+  const [pending, start] = useTransition();
+
+  async function upload(list: File[]) {
+    setError(null);
+    setProgress(list.map((f) => ({ name: f.name, p: 0 })));
+    for (const [i, file] of list.entries()) {
+      try {
+        const res = await requestFileUpload({ taskId, filename: file.name, size: file.size });
+        if ("error" in res) throw new Error(res.error);
+        try {
+          await putWithProgress(res.url, file, (p) => setProgress((prev) => prev.map((x, j) => (j === i ? { ...x, p } : x))));
+        } catch (e) {
+          if ((e as Error).message !== BLOCKED) throw e;
+          const why = await diagnoseUpload({ url: res.url, mime: file.type }).catch(() => null);
+          throw new Error(why?.message ? `Upload failed. ${why.message}` : BLOCKED);
+        }
+        const done = await saveFile({ taskId, kind, name: file.name, key: res.key, mime: file.type, size: file.size });
+        if ("error" in done) throw new Error(done.error);
+      } catch (e) {
+        setError(`${file.name}: ${(e as Error).message}`);
+      }
+    }
+    setProgress([]);
+    router.refresh();
+  }
+
+  return (
+    <div className="space-y-1.5">
+      {files.length === 0 && !canUpload && <p className="text-sm text-zinc-400">Nothing yet.</p>}
+      {files.map((f) => {
+        const can = previewKind(f);
+        return (
+          <div key={f.id} className="group flex items-center gap-2 rounded-lg border border-zinc-200 px-2.5 py-2 text-sm">
+            <span className="grid h-7 w-9 shrink-0 place-items-center rounded bg-zinc-100 text-[10px] font-semibold text-zinc-600">{ext(f.name)}</span>
+            <button
+              type="button"
+              onClick={() => (can ? onPreview(f) : window.open(`/api/files/${f.id}?download`, "_self"))}
+              className="min-w-0 flex-1 text-left"
+              title={can ? "Preview" : "Download"}
+            >
+              <span className="line-clamp-2 break-all font-medium text-zinc-900 hover:underline">{f.name}</span>
+              <span className="text-xs text-zinc-500">{fmtSize(f.size_bytes)}</span>
+            </button>
+            <a href={`/api/files/${f.id}?download`} className="shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900" aria-label={`Download ${f.name}`} title="Download">
+              <DownloadIcon />
+            </a>
+            {(canUpload || f.created_by === meId) && (
+              <button
+                type="button"
+                disabled={pending}
+                className="hidden shrink-0 rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 group-hover:block"
+                aria-label={`Delete ${f.name}`}
+                title="Delete"
+                onClick={() => {
+                  if (!confirm(`Delete ${f.name}?`)) return;
+                  start(async () => {
+                    const r = await deleteFile(f.id);
+                    if ("error" in r && r.error) setError(r.error);
+                  });
+                }}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {canUpload && (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            const list = [...e.dataTransfer.files];
+            if (list.length) upload(list);
+          }}
+          className={`rounded-lg border border-dashed px-3 py-2.5 text-center text-sm ${drag ? "border-indigo-400 bg-indigo-50" : "border-zinc-300"}`}
+        >
+          <input
+            ref={input}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              const list = [...(e.target.files ?? [])];
+              e.target.value = "";
+              if (list.length) upload(list);
+            }}
+          />
+          {progress.length ? (
+            <div className="space-y-1.5 text-left">
+              {progress.map((p) => (
+                <div key={p.name}>
+                  <div className="flex justify-between text-xs">
+                    <span className="truncate">{p.name}</span>
+                    <span>{Math.round(p.p * 100)}%</span>
+                  </div>
+                  <div className="mt-1 h-1 overflow-hidden rounded bg-zinc-100">
+                    <div className="h-full bg-zinc-900 transition-all" style={{ width: `${p.p * 100}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <button type="button" onClick={() => input.current?.click()} className="text-zinc-600 hover:text-zinc-900">
+              Drop files or click to browse
+            </button>
+          )}
+        </div>
+      )}
+      {error && <p className="text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+function Links({ taskId, links, canEdit, meId }: { taskId: string; links: TaskFile[]; canEdit: boolean; meId: string }) {
+  const [adding, setAdding] = useState(false);
+  const [url, setUrl] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="space-y-1.5">
+      {links.length === 0 && !canEdit && <p className="text-sm text-zinc-400">Nothing yet.</p>}
+      {links.map((l) => (
+        <div key={l.id} className="group flex items-center gap-2 rounded-lg border border-zinc-200 px-2.5 py-2 text-sm">
+          <LinkIcon />
+          <a href={l.url!} target="_blank" rel="noreferrer" className="line-clamp-2 min-w-0 flex-1 break-all font-medium text-zinc-900 hover:underline" title={l.url!}>
+            {l.name}
+          </a>
+          {(canEdit || l.created_by === meId) && (
+            <button
+              type="button"
+              disabled={pending}
+              className="hidden shrink-0 rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 group-hover:block"
+              aria-label={`Remove ${l.name}`}
+              onClick={() =>
+                start(async () => {
+                  const r = await deleteFile(l.id);
+                  if ("error" in r && r.error) setError(r.error);
+                })
+              }
+            >
+              ×
+            </button>
+          )}
+        </div>
+      ))}
+      {canEdit &&
+        (adding ? (
+          <form
+            className="space-y-1.5 rounded-lg border border-zinc-200 p-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              start(async () => {
+                const r = await addLink({ taskId, url, name });
+                if ("error" in r && r.error) setError(r.error);
+                else {
+                  setUrl("");
+                  setName("");
+                  setAdding(false);
+                  setError(null);
+                }
+              });
+            }}
+          >
+            <input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste a link" className="input !py-1.5" />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" className="input !py-1.5" />
+            <div className="flex gap-2">
+              <button className="btn !py-1.5" disabled={pending || !url.trim()}>
+                Add
+              </button>
+              <button type="button" className="btn-ghost" onClick={() => setAdding(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <button type="button" onClick={() => setAdding(true)} className="w-full rounded-lg border border-dashed border-zinc-300 px-3 py-2.5 text-sm text-zinc-600 hover:text-zinc-900">
+            + Add link
+          </button>
+        ))}
+      {error && <p className="text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+function Preview({ file, onClose }: { file: TaskFile; onClose: () => void }) {
+  const kind = previewKind(file);
+  const src = `/api/files/${file.id}`;
+  const [text, setText] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Capture Esc first so it closes the preview, not the task pop-up behind it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
+  useEffect(() => {
+    if (kind !== "text") return;
+    let live = true;
+    fetch(`${src}?text`)
+      .then((r) => (r.ok ? r.text() : Promise.reject()))
+      .then((t) => live && setText(t))
+      .catch(() => live && setText("Could not load this file. Download it instead."));
+    return () => {
+      live = false;
+    };
+  }, [kind, src]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-black/80" onClick={onClose} role="dialog" aria-modal="true" aria-label={file.name}>
+      <div className="flex items-center gap-3 px-4 py-3 text-sm text-white" onClick={(e) => e.stopPropagation()}>
+        <span className="min-w-0 flex-1 truncate font-medium">{file.name}</span>
+        <span className="text-white/60">{fmtSize(file.size_bytes)}</span>
+        <a href={`${src}?download`} className="rounded-lg bg-white/10 px-3 py-1.5 hover:bg-white/20">
+          Download
+        </a>
+        <button type="button" onClick={onClose} className="rounded-lg bg-white/10 px-3 py-1.5 hover:bg-white/20" aria-label="Close preview">
+          Close
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center p-4 pt-0" onClick={(e) => e.stopPropagation()}>
+        {kind === "image" && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={src} alt={file.name} className="max-h-full max-w-full rounded object-contain" />
+        )}
+        {kind === "video" && <video src={src} controls autoPlay className="max-h-full max-w-full rounded bg-black" />}
+        {kind === "audio" && <audio src={src} controls autoPlay className="w-full max-w-xl" />}
+        {kind === "pdf" && <iframe src={src} title={file.name} className="h-full w-full max-w-5xl rounded bg-white" />}
+        {kind === "text" && (
+          <pre className="h-full w-full max-w-4xl overflow-auto whitespace-pre-wrap rounded bg-white p-5 text-[13px] leading-relaxed text-zinc-800">
+            {text ?? "Loading…"}
+          </pre>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DownloadIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+    </svg>
+  );
+}
+
+function LinkIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-zinc-400" aria-hidden="true">
+      <path d="M10 13a5 5 0 007.07 0l3-3a5 5 0 00-7.07-7.07l-1 1M14 11a5 5 0 00-7.07 0l-3 3a5 5 0 007.07 7.07l1-1" />
+    </svg>
+  );
+}

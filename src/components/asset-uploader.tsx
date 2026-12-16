@@ -4,9 +4,9 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { diagnoseUpload, finalizeUpload, requestUpload } from "@/app/actions/assets";
 
-const BLOCKED = "Upload failed. Check the storage bucket's CORS settings.";
+export const BLOCKED = "Upload failed. Check the storage bucket's CORS settings.";
 
-function putWithProgress(url: string, file: File, onProgress: (p: number) => void) {
+export function putWithProgress(url: string, file: File, onProgress: (p: number) => void) {
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
