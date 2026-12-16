@@ -6,7 +6,7 @@ import { getMe } from "@/lib/auth";
 import { pushConfigured, sendOnePush } from "@/lib/push";
 import { NOTIFY_CHANNELS, NOTIFY_EVENTS, type NotifyPrefs } from "@/lib/notify-prefs";
 
-const NOT_SET_UP = "Notification settings need the 0008 database update first";
+const NOT_SET_UP = "Notification settings need the 0009 database update first";
 
 export async function saveNotifyPrefs(prefs: NotifyPrefs) {
   const me = await getMe();

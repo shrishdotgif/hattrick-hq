@@ -65,7 +65,7 @@ export async function deliverPush() {
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("claim_push_jobs");
     if (error) {
-      // Before 0008 is run the function doesn't exist yet; nothing to push.
+      // Before 0009 is run the function doesn't exist yet; nothing to push.
       if (error.code !== "PGRST202") console.error("Push: claim failed", error.message);
       return;
     }
@@ -106,7 +106,7 @@ export async function sendOnePush(sub: { endpoint: string; p256dh: string; auth:
   await sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload));
 }
 
-/** Which of these people want an email about this kind of notification (everyone, before 0008 is run). */
+/** Which of these people want an email about this kind of notification (everyone, before 0009 is run). */
 export async function wantEmail(ids: string[], type: string) {
   if (!ids.length) return ids;
   const supabase = await createClient();

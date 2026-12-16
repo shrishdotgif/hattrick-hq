@@ -9,7 +9,7 @@ export type Profile = {
   app_role: "admin" | "manager" | "member";
   job_role: string | null;
   role_id?: string | null;
-  /** Notification settings (see lib/notify-prefs). Missing before the 0008 database update. */
+  /** Notification settings (see lib/notify-prefs). Missing before the 0009 database update. */
   notify_prefs?: import("./notify-prefs").NotifyPrefs | null;
   /** Pop-ups and push stay quiet until this time. */
   muted_until?: string | null;

@@ -1,7 +1,7 @@
 -- Notification settings, browser push and live pop-ups.
 -- Nothing existing changes: everyone starts with every notification on (pop-up, push and email),
 -- and push only starts once a person turns it on in a browser.
--- Run after 0007_client_fields.sql. Safe to run more than once. Paste into Supabase > SQL Editor > Run.
+-- Run after 0007_client_fields.sql (it does not depend on 0008_client_details). Safe to run more than once. Paste into Supabase > SQL Editor > Run.
 
 -- ---------------------------------------------------------------------------
 -- Per-person settings
