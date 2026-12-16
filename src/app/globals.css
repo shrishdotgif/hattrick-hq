@@ -62,13 +62,6 @@ body {
   .input {
     @apply w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 hover:border-zinc-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:text-zinc-500;
   }
-  select.input,
-  .select {
-    @apply cursor-pointer appearance-none bg-no-repeat pr-8;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
-    background-position: right 0.55rem center;
-    background-size: 14px;
-  }
   textarea.input {
     @apply leading-relaxed;
   }
@@ -122,7 +115,7 @@ body {
 
   /* Chips & badges */
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset;
+    @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-zinc-900/10 ring-inset;
   }
   .chip-dot {
     @apply inline-block h-1.5 w-1.5 shrink-0 rounded-full;
@@ -172,4 +165,32 @@ body {
   .table tbody tr {
     @apply border-b border-zinc-100 transition-colors last:border-0 hover:bg-zinc-50/70;
   }
+}
+
+/*
+ * Dropdowns: the browser's own arrow sits flush against the right edge, so draw
+ * our own chevron with room around it. Kept outside @layer so it wins over
+ * padding utilities such as px-3.
+ */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 14px 14px;
+  padding-right: 2rem;
+}
+select[multiple],
+select[size]:not([size="1"]) {
+  background-image: none;
+  padding-right: 0.75rem;
+}
+/* Small coloured status chips keep a tighter arrow. */
+select.chip-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-opacity='.55' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 0.4rem center;
+  background-size: 10px 10px;
+  padding-right: 1.3rem;
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { addDays, format } from "date-fns";
 import { AlertTriangle, ArrowRight, CalendarClock, CheckSquare, Clock, Hourglass, Megaphone, Plus } from "lucide-react";
-import { requireTeam, displayName } from "@/lib/auth";
+import { requireTeam, getUserId, displayName } from "@/lib/auth";
 import { fetchTasks, fetchTasksInRange } from "@/lib/queries";
 import { TaskTable } from "@/components/task-table";
 import { ClientDot, StatusBadge } from "@/components/badges";
@@ -9,12 +9,16 @@ import { EmptyState } from "@/components/empty-state";
 import { fmtDate, isOverdue } from "@/lib/dates";
 
 export default async function Home() {
-  const me = await requireTeam();
-  const mine = await fetchTasks({ assignee: "me" }, me.id);
   const today = format(new Date(), "yyyy-MM-dd");
   const weekOut = format(addDays(new Date(), 7), "yyyy-MM-dd");
-  const publishing = await fetchTasksInRange("publish_date", today, weekOut, {});
-  const withClient = await fetchTasks({ status: "client_review" }, me.id);
+  const meId = await getUserId();
+  // All four lookups run side by side instead of one after another.
+  const [me, mine, publishing, withClient] = await Promise.all([
+    requireTeam(),
+    fetchTasks({ assignee: "me" }, meId),
+    fetchTasksInRange("publish_date", today, weekOut, {}),
+    fetchTasks({ status: "client_review" }, meId),
+  ]);
 
   const overdue = mine.filter((t) => isOverdue(t.deadline, t.status));
   const dueWeek = mine.filter((t) => t.deadline && t.deadline >= today && t.deadline <= weekOut);
@@ -103,7 +107,7 @@ export default async function Home() {
                       <div className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500">
                         {t.client && <ClientDot color={t.client.color} className="!h-2 !w-2" />}
                         <span className="truncate">
-                          {t.client?.name} {t.platform && `· ${t.platform}`}
+                          {t.client?.name} {t.platforms?.length > 0 && `· ${t.platforms.join(" + ")}`}
                         </span>
                       </div>
                     </div>

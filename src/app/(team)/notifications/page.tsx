@@ -1,12 +1,11 @@
 import { CheckCheck } from "lucide-react";
-import { requireTeam } from "@/lib/auth";
+import { requireTeam, getUserId } from "@/lib/auth";
 import { loadNotifications } from "@/lib/notifications";
 import { NotificationList } from "@/components/notification-list";
 import { markNotificationsRead } from "@/app/actions/misc";
 
 export default async function NotificationsPage() {
-  const me = await requireTeam();
-  const { items, actors, tasks } = await loadNotifications(me.id);
+  const [, { items, actors, tasks }] = await Promise.all([requireTeam(), getUserId().then(loadNotifications)]);
   const unread = items.filter((n) => !n.read_at).length;
   return (
     <div className="mx-auto max-w-3xl space-y-5">

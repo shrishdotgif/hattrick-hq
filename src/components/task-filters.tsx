@@ -3,17 +3,33 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
-import { DEADLINE_FILTERS, JOB_ROLES, PRIORITIES, STATUSES } from "@/lib/constants";
+import { DEADLINE_FILTERS, PRIORITIES, ALL_STATUSES, mergeJobRoles } from "@/lib/constants";
 import type { Client, Profile } from "@/lib/types";
 
 export function TaskFilters({
   clients,
   team,
   hide = [],
+  roles = [],
+  platforms = [],
+  tags = [],
+  campaigns = [],
+  showInternal = false,
+  categories = [],
 }: {
   clients: Pick<Client, "id" | "name">[];
   team: Pick<Profile, "id" | "full_name" | "email">[];
   hide?: ("client" | "assignee")[];
+  /** Internal roles to offer (built-in + custom). */
+  roles?: string[];
+  platforms?: string[];
+  tags?: string[];
+  /** Campaign names in use (for the clients shown). */
+  campaigns?: string[];
+  /** Offer "Internal" and "Client work only" in the client filter. */
+  showInternal?: boolean;
+  /** Internal task categories to filter by. */
+  categories?: string[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -47,6 +63,8 @@ export function TaskFilters({
       {!hide.includes("client") && (
         <select className={sel("client")} value={sp.get("client") ?? ""} onChange={(e) => set("client", e.target.value)}>
           <option value="">All clients</option>
+          {showInternal && <option value="internal">Internal &amp; ops</option>}
+          {showInternal && <option value="clients">Client work only</option>}
           {clients.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -67,11 +85,43 @@ export function TaskFilters({
         </select>
       )}
       <select className={sel("role")} value={sp.get("role") ?? ""} onChange={(e) => set("role", e.target.value)}>
-        <option value="">All roles</option>
-        {JOB_ROLES.map((r) => (
+        <option value="">Any role</option>
+        {(roles.length ? [...new Set([...roles, sp.get("role") ?? ""].filter(Boolean))] : mergeJobRoles([sp.get("role")])).map((r) => (
           <option key={r}>{r}</option>
         ))}
       </select>
+      {platforms.length > 0 && (
+        <select className={sel("platform")} value={sp.get("platform") ?? ""} onChange={(e) => set("platform", e.target.value)}>
+          <option value="">Any platform</option>
+          {withCurrent(platforms, sp.get("platform")).map((p) => (
+            <option key={p}>{p}</option>
+          ))}
+        </select>
+      )}
+      {campaigns.length > 0 && (
+        <select className={sel("campaign")} value={sp.get("campaign") ?? ""} onChange={(e) => set("campaign", e.target.value)}>
+          <option value="">Any campaign</option>
+          {withCurrent(campaigns, sp.get("campaign")).map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      )}
+      {categories.length > 0 && (
+        <select className={sel("category")} value={sp.get("category") ?? ""} onChange={(e) => set("category", e.target.value)}>
+          <option value="">Any category</option>
+          {withCurrent(categories, sp.get("category")).map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      )}
+      {tags.length > 0 && (
+        <select className={sel("tag")} value={sp.get("tag") ?? ""} onChange={(e) => set("tag", e.target.value)}>
+          <option value="">Any tag</option>
+          {withCurrent(tags, sp.get("tag")).map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+      )}
       <select className={sel("priority")} value={sp.get("priority") ?? ""} onChange={(e) => set("priority", e.target.value)}>
         <option value="">Any priority</option>
         <option value="urgent,high">Urgent + High</option>
@@ -82,9 +132,9 @@ export function TaskFilters({
         ))}
       </select>
       <select className={sel("status")} value={sp.get("status") ?? ""} onChange={(e) => set("status", e.target.value)}>
-        <option value="">Open (not published)</option>
+        <option value="">Open (not published or done)</option>
         <option value="all">All statuses</option>
-        {STATUSES.map((s) => (
+        {ALL_STATUSES.map((s) => (
           <option key={s.value} value={s.value}>
             {s.label}
           </option>
@@ -111,4 +161,9 @@ export function TaskFilters({
       )}
     </div>
   );
+}
+
+/** Keep a value picked from a link in the list even if it's no longer an option. */
+function withCurrent(list: string[], current: string | null) {
+  return current && !list.includes(current) ? [...list, current] : list;
 }

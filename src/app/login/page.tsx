@@ -9,7 +9,7 @@ const FEATURES = [
 ];
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  const { error } = await searchParams;
+  const { error, next } = await searchParams;
   let message = typeof error === "string" ? error : null;
   if (message && /invited|Database error/i.test(message)) {
     message = "This email hasn't been invited to Hattrick HQ yet. Ask your Hattrick admin for an invite.";
@@ -48,7 +48,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <h2 className="text-2xl font-semibold tracking-tight">Sign in</h2>
           <p className="mb-8 mt-1.5 text-sm text-zinc-500">Tasks, content calendars and creative reviews.</p>
           {message && <div className="mb-5 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 ring-1 ring-rose-600/15 ring-inset">{message}</div>}
-          <LoginForm />
+          <LoginForm next={typeof next === "string" ? next : undefined} />
         </div>
       </section>
     </main>

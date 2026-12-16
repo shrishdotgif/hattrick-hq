@@ -1,23 +1,32 @@
 import { Suspense } from "react";
 import { format } from "date-fns";
-import { requireTeam, getMyClients, getTeam } from "@/lib/auth";
-import { fetchTasksInRange } from "@/lib/queries";
+import { requireTeam, getMyClients, getTeam, getUserId } from "@/lib/auth";
+import { fetchCalendarTasks } from "@/lib/queries";
+import { canSeeInternal } from "@/lib/permissions";
+import { getTaskOptions } from "@/lib/fields";
+import { optionLabels } from "@/lib/field-setup";
 import { columnFor, monthRange } from "@/lib/calendar";
 import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
-import { ClientDot } from "@/components/badges";
+import { ClientDot, INTERNAL_COLOR } from "@/components/badges";
 
 export default async function CalendarPage({ searchParams }: PageProps<"/calendar">) {
-  const me = await requireTeam();
+  const meId = await getUserId();
   const sp = await searchParams;
   const g = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const { base, from, to } = monthRange(g("m"));
   const field = columnFor(g("date"));
-  const [tasks, clients, team] = await Promise.all([
-    fetchTasksInRange(field.column, from, to, { client: g("client"), assignee: g("assignee"), meId: me.id }),
+  const me = await requireTeam();
+  const internal = canSeeInternal(me.role);
+  const [tasks, clients, team, options] = await Promise.all([
+    fetchCalendarTasks(field.column, from, to, {
+      client: g("client"), category: g("category"), assignee: g("assignee"), platform: g("platform"), campaign: g("campaign"), meId, internal,
+    }),
     getMyClients(),
     getTeam(),
+    getTaskOptions(),
   ]);
+  const clientIds = new Set(g("client") ? [g("client")!] : clients.map((c) => c.id));
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -29,10 +38,22 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
                 <ClientDot color={c.color} /> {c.name}
               </span>
             ))}
+            {internal && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-700">
+                <ClientDot color={INTERNAL_COLOR} /> Internal &amp; ops (by deadline)
+              </span>
+            )}
           </div>
         </div>
         <Suspense>
-          <CalendarFilters clients={clients} team={team} />
+          <CalendarFilters
+            clients={clients}
+            team={team}
+            platforms={optionLabels("platform", options, clientIds)}
+            campaigns={optionLabels("campaign", options, clientIds)}
+            showInternal={internal}
+            categories={internal && g("client") === "internal" ? options.filter((o) => o.kind === "category").map((o) => o.label) : []}
+          />
         </Suspense>
       </div>
       <Suspense>
@@ -46,10 +67,12 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
             title: t.title,
             status: t.status,
             priority: t.priority,
-            platform: t.platform,
+            platforms: t.platforms ?? [],
             content_type: t.content_type,
-            date: t[field.column]!,
+            date: t.calDate,
             client: t.client,
+            internal: t.internal,
+            category: t.category,
           }))}
         />
       </Suspense>

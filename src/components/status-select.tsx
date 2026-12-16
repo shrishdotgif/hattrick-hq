@@ -2,18 +2,27 @@
 
 import { useTransition } from "react";
 import { setTaskField } from "@/app/actions/tasks";
-import { STATUSES, statusMeta } from "@/lib/constants";
+import { statusesFor, statusMeta } from "@/lib/constants";
 
-export function StatusSelect({ taskId, status }: { taskId: string; status: string }) {
+const SIGN_OFF = new Set(["approved", "scheduled", "published"]);
+
+export function StatusSelect({
+  taskId,
+  status,
+  canSignOff = true,
+  internal = false,
+}: {
+  taskId: string;
+  status: string;
+  canSignOff?: boolean;
+  /** Internal tasks use To do, In progress, Internal review and Done. */
+  internal?: boolean;
+}) {
   const [pending, start] = useTransition();
   const m = statusMeta(status);
   return (
-    <span className={`chip relative cursor-pointer pr-1.5 transition hover:brightness-95 ${m.color} ${pending ? "opacity-60" : ""}`}>
-      <span className={`chip-dot ${m.dot}`} />
-      {m.label}
-      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="opacity-50" aria-hidden>
-        <path d="m6 9 6 6 6-6" />
-      </svg>
+    <span className={`relative inline-flex items-center ${pending ? "opacity-60" : ""}`}>
+      <span className={`chip-dot pointer-events-none absolute left-2 ${m.dot}`} />
       <select
         value={status}
         disabled={pending}
@@ -21,12 +30,15 @@ export function StatusSelect({ taskId, status }: { taskId: string; status: strin
         onClick={(e) => e.stopPropagation()}
         onChange={(e) => {
           const v = e.target.value;
-          start(async () => void (await setTaskField(taskId, "status", v)));
+          start(async () => {
+            const r = await setTaskField(taskId, "status", v);
+            if (r && "error" in r && r.error) alert(r.error);
+          });
         }}
-        className="absolute inset-0 cursor-pointer appearance-none opacity-0"
+        className={`chip chip-select cursor-pointer border-0 !pl-[18px] outline-none transition hover:brightness-95 ${m.color}`}
       >
-        {STATUSES.map((s) => (
-          <option key={s.value} value={s.value}>
+        {statusesFor(internal).map((s) => (
+          <option key={s.value} value={s.value} disabled={!canSignOff && SIGN_OFF.has(s.value) && s.value !== status} className="bg-white text-zinc-900">
             {s.label}
           </option>
         ))}

@@ -1,37 +1,68 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireTeam, getMyClients, getTeam, displayName } from "@/lib/auth";
+import { getFieldConfig } from "@/lib/fields";
+import { TaskFiles } from "@/components/task-files";
 import { loadTask, mergePeople } from "@/lib/task-data";
 import { TaskForm, TitleEditor } from "@/components/task-form";
 import { CommentThread } from "@/components/comment-thread";
 import { AssetGrid } from "@/components/asset-grid";
 import { AssetUploader } from "@/components/asset-uploader";
-import { ClientTag, PriorityBadge, StatusBadge } from "@/components/badges";
+import { InternalTag, ClientTag, PriorityBadge, StatusBadge } from "@/components/badges";
 import { timeAgo } from "@/lib/dates";
+import { canDeleteTask } from "@/lib/permissions";
+import { CopyLinkButton } from "@/components/copy-link-button";
 import { ChevronRight, Eye, History, Images, MessageSquare, SlidersHorizontal, Type } from "lucide-react";
 
-/** Task body, shared by the full page and the pop-up. */
-export async function TaskDetail({ id }: { id: string }) {
-  const me = await requireTeam();
-  const data = await loadTask(id);
+/** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
+export async function TaskDetail({ id, fullPage = false }: { id: string; fullPage?: boolean }) {
+  // Everything the pop-up needs is fetched at once rather than in turn.
+  const [me, data, clients, team, { options, fields, setups }] = await Promise.all([
+    requireTeam(), loadTask(id), getMyClients(), getTeam(), getFieldConfig(),
+  ]);
   if (!data) notFound();
-  const { task, comments, assets, commentCounts, captions, clientPeople } = data;
-  const [clients, team] = await Promise.all([getMyClients(), getTeam()]);
+  const { task, comments, assets, commentCounts, captions, clientPeople, files } = data;
   const people = mergePeople(team, clientPeople);
   const byId = new Map(people.map((p) => [p.id, p]));
-  const canDelete = me.app_role !== "member" || task.created_by === me.id;
+  const canDelete = canDeleteTask(me.role, task.created_by, me.id);
+  const canUpload = !!me.role?.upload_files;
 
   return (
     <div className="space-y-5">
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-1.5 text-sm text-zinc-500">
-          <Link href={`/clients/${task.client_id}`} className="rounded-md px-1 py-0.5 transition hover:bg-zinc-100">
-            {task.client && <ClientTag name={task.client.name} color={task.client.color} />}
-          </Link>
+          {task.internal ? (
+            <Link href="/internal" className="rounded-md px-1 py-0.5 transition hover:bg-zinc-100">
+              <InternalTag category={task.category} />
+            </Link>
+          ) : (
+            <Link href={`/clients/${task.client_id}`} className="rounded-md px-1 py-0.5 transition hover:bg-zinc-100">
+              {task.client && <ClientTag name={task.client.name} color={task.client.color} />}
+            </Link>
+          )}
           <ChevronRight className="h-3.5 w-3.5 text-zinc-300" />
           <span className="text-xs font-medium text-zinc-500">Task</span>
+          <div className="ml-auto flex flex-wrap items-center gap-0.5">
+            {fullPage && <CopyLinkButton path={`/tasks/${task.id}`} />}
+            {!task.internal && (
+              <a
+                href={`/client-view/${task.client_id}/posts/${task.id}`}
+                className="btn-ghost text-xs"
+                title="See this task exactly as the client sees it"
+              >
+                <Eye className="h-3.5 w-3.5" /> Client view
+              </a>
+            )}
+            {task.client_visible && !task.internal && (
+              <CopyLinkButton
+                path={`/portal/posts/${task.id}`}
+                label="Copy client link"
+                title="Link the client can open after signing in with their email"
+              />
+            )}
+          </div>
         </div>
-        <TitleEditor task={task} />
+        <TitleEditor task={task} editable={!!me.role?.edit_tasks} />
         <div className="flex flex-wrap items-center gap-2 px-1">
           <StatusBadge status={task.status} />
           <PriorityBadge priority={task.priority} />
@@ -48,7 +79,7 @@ export async function TaskDetail({ id }: { id: string }) {
             <section className="card">
               <div className="card-header">
                 <h2 className="card-title">
-                  <Type /> Caption
+                  <Type /> Copy + caption
                 </h2>
                 {captions.length > 1 && (
                   <details className="relative text-xs text-zinc-500">
@@ -74,15 +105,17 @@ export async function TaskDetail({ id }: { id: string }) {
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">
-                <Images /> Assets
+                <Images /> Deliverables
                 {assets.length > 0 && <span className="count bg-zinc-100 text-zinc-600">{assets.length}</span>}
               </h2>
+              <span className="text-xs text-zinc-500">{task.internal ? "For internal review" : "What the client reviews"}</span>
             </div>
             <div className="space-y-4 p-5">
               <AssetGrid assets={assets} hrefBase={`/tasks/${task.id}/assets/`} commentCounts={commentCounts} />
-              <AssetUploader taskId={task.id} />
+              {canUpload && <AssetUploader taskId={task.id} />}
             </div>
           </section>
+          <TaskFiles taskId={task.id} files={files} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} />
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">
@@ -90,7 +123,7 @@ export async function TaskDetail({ id }: { id: string }) {
               </h2>
             </div>
             <div className="p-5">
-              <CommentThread taskId={task.id} comments={comments} people={people} me={me} canChooseVisibility />
+              <CommentThread taskId={task.id} comments={comments} people={people} me={me} canChooseVisibility={!task.internal} canDeleteOthers={!!me.role?.delete_comments} />
             </div>
           </section>
         </div>
@@ -101,7 +134,16 @@ export async function TaskDetail({ id }: { id: string }) {
             </h2>
           </div>
           <div className="p-5">
-            <TaskForm task={task} clients={clients} team={team} canDelete={canDelete} />
+            <TaskForm
+              task={task}
+              clients={clients}
+              team={team}
+              canDelete={canDelete}
+              options={options}
+              fields={fields}
+              setups={setups}
+              perms={me.role}
+            />
           </div>
         </aside>
       </div>

@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import {
   addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, isToday, parseISO, startOfMonth, startOfWeek,
 } from "date-fns";
-import { CalendarDays, ChevronLeft, ChevronRight, GripVertical } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, GripVertical, Lock } from "lucide-react";
 import { moveTaskDate } from "@/app/actions/tasks";
 import { statusMeta } from "@/lib/constants";
 import { DATE_FIELDS } from "@/lib/calendar";
@@ -17,10 +17,13 @@ export type CalTask = {
   title: string;
   status: string;
   priority: string;
-  platform: string | null;
+  platforms: string[];
   content_type: string | null;
   date: string; // yyyy-MM-dd for the chosen field
   client: { name: string; color: string } | null;
+  /** Internal & ops task: drawn striped purple, always placed by its deadline. */
+  internal?: boolean;
+  category?: string | null;
 };
 
 export function Calendar({
@@ -120,12 +123,17 @@ export function Calendar({
                         key={t.id}
                         href={`${linkBase}${t.id}`}
                         className="flex items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-white px-3 py-2 shadow-xs"
-                        style={{ borderLeft: `3px solid ${t.client?.color ?? "#a1a1aa"}` }}
+                        style={{ borderLeft: `3px ${t.internal ? "dashed" : "solid"} ${t.internal ? "#7c3aed" : t.client?.color ?? "#a1a1aa"}` }}
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-medium">{t.title}</div>
-                          <div className="truncate text-xs text-zinc-500">
-                            {[showClient && t.client ? t.client.name : null, t.content_type, t.platform].filter(Boolean).join(" · ")}
+                          <div className="flex items-center gap-1.5 truncate text-sm font-medium">
+                            {t.internal && <Lock className="h-3 w-3 shrink-0 text-violet-600" aria-label="Internal" />}
+                            <span className="truncate">{t.title}</span>
+                          </div>
+                          <div className={`truncate text-xs ${t.internal ? "text-violet-700" : "text-zinc-500"}`}>
+                            {t.internal
+                              ? `Internal${t.category ? ` · ${t.category}` : ""} · due`
+                              : [showClient && t.client ? t.client.name : null, t.content_type, t.platforms.join(" + ")].filter(Boolean).join(" · ")}
                           </div>
                         </div>
                         <span className={`chip-dot !h-2 !w-2 ${statusMeta(t.status).dot}`} title={statusMeta(t.status).label} />
@@ -168,10 +176,11 @@ export function Calendar({
                   setOver(null);
                   if (!dragId) return;
                   const id = dragId;
+                  const moved = tasks.find((t) => t.id === id);
                   setDragId(null);
                   setOptimistic((o) => ({ ...o, [id]: key }));
                   start(async () => {
-                    const res = await moveTaskDate(id, column, key);
+                    const res = await moveTaskDate(id, moved?.internal ? "deadline" : column, key);
                     if (res && "error" in res) {
                       setOptimistic((o) => {
                         const n = { ...o };
@@ -201,16 +210,27 @@ export function Calendar({
                       draggable={canDrag}
                       onDragStart={() => setDragId(t.id)}
                       onDragEnd={() => setDragId(null)}
-                      title={`${t.client?.name ?? ""} · ${t.title} · ${statusMeta(t.status).label}`}
-                      className={`block rounded-md px-2 py-1 text-[11px] leading-tight ring-1 ring-inset ring-black/5 transition hover:brightness-95 hover:shadow-xs ${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${
-                        dragId === t.id ? "opacity-40" : ""
-                      }`}
-                      style={{ background: `${t.client?.color ?? "#a1a1aa"}14`, boxShadow: `inset 3px 0 0 ${t.client?.color ?? "#a1a1aa"}` }}
+                      title={`${t.internal ? `Internal${t.category ? ` · ${t.category}` : ""} · due` : t.client?.name ?? ""} · ${t.title} · ${statusMeta(t.status).label}`}
+                      className={`block rounded-md px-2 py-1 text-[11px] leading-tight transition hover:brightness-95 hover:shadow-xs ${
+                        t.internal
+                          ? "border border-dashed border-violet-300 bg-[repeating-linear-gradient(45deg,#f5f3ff,#f5f3ff_5px,#ede9fe_5px,#ede9fe_10px)] hover:border-violet-500"
+                          : "ring-1 ring-inset ring-black/5"
+                      } ${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${dragId === t.id ? "opacity-40" : ""}`}
+                      style={t.internal ? undefined : { background: `${t.client?.color ?? "#a1a1aa"}14`, boxShadow: `inset 3px 0 0 ${t.client?.color ?? "#a1a1aa"}` }}
                     >
-                      <div className="truncate font-semibold text-zinc-900">{t.title}</div>
-                      <div className="mt-0.5 flex items-center gap-1 truncate text-zinc-500">
+                      <div className="flex items-center gap-1 truncate font-semibold text-zinc-900">
+                        {t.internal && <Lock className="h-2.5 w-2.5 shrink-0 text-violet-600" aria-label="Internal" />}
+                        <span className="truncate">{t.title}</span>
+                      </div>
+                      <div className={`mt-0.5 flex items-center gap-1 truncate ${t.internal ? "text-violet-700" : "text-zinc-500"}`}>
                         <span className={`chip-dot ${statusMeta(t.status).dot}`} />
-                        <span className="truncate">{showClient && t.client ? t.client.name : [t.content_type, t.platform].filter(Boolean).join(" · ") || statusMeta(t.status).label}</span>
+                        <span className="truncate">
+                          {t.internal
+                            ? t.category ?? "Internal"
+                            : showClient && t.client
+                              ? t.client.name
+                              : [t.content_type, t.platforms.join(" + ")].filter(Boolean).join(" · ") || statusMeta(t.status).label}
+                        </span>
                       </div>
                     </Link>
                   ))}

@@ -1,26 +1,35 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { TASK_SELECT, type TaskRow } from "@/lib/queries";
-import type { Asset, AssetVersion, Comment, Profile } from "@/lib/types";
+import type { Asset, AssetVersion, Comment, Profile, TaskFile } from "@/lib/types";
+
+/** Comments with their emoji reactions. */
+const COMMENT_SELECT = "*, reactions:comment_reactions(user_id,emoji)";
 
 export type AssetWithLatest = Asset & { latest: AssetVersion | null; versions: number };
 
 /** Everything the task / post pages need. RLS decides what the viewer may see. */
 export async function loadTask(id: string) {
   const supabase = await createClient();
-  const { data: task } = await supabase.from("tasks").select(TASK_SELECT).eq("id", id).maybeSingle();
-  if (!task) return null;
-  const t = task as unknown as TaskRow;
-
-  const [{ data: comments }, { data: assets }, { data: captions }, { data: members }] = await Promise.all([
-    supabase.from("comments").select("*").eq("task_id", id).order("created_at"),
+  // One round of requests: the client's people come embedded with the task.
+  const [{ data: task }, { data: comments }, { data: assets }, { data: captions }, { data: files }] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select(`${TASK_SELECT}, team_client:clients(client_members(profile:profiles(id,full_name,email,avatar_url,kind,job_role,app_role)))`)
+      .eq("id", id)
+      .maybeSingle(),
+    supabase.from("comments").select(COMMENT_SELECT).eq("task_id", id).order("created_at"),
     supabase.from("assets").select("*, asset_versions(*)").eq("task_id", id).order("created_at"),
     supabase.from("caption_versions").select("*").eq("task_id", id).order("created_at", { ascending: false }).limit(20),
-    supabase
-      .from("client_members")
-      .select("profile:profiles(id,full_name,email,avatar_url,kind,job_role,app_role)")
-      .eq("client_id", t.client_id),
+    // Team only (RLS): clients get an empty list.
+    supabase.from("task_files").select("*").eq("task_id", id).order("created_at"),
   ]);
+  if (!task) return null;
+  const { team_client, ...taskRow } = task as unknown as TaskRow & {
+    team_client: { client_members: { profile: Profile | null }[] } | null;
+  };
+  const t = taskRow as TaskRow;
+  const members = team_client?.client_members ?? [];
 
   const assetList: AssetWithLatest[] = (assets ?? []).map((a) => {
     const versions = ((a.asset_versions ?? []) as AssetVersion[]).sort((x, y) => y.version - x.version);
@@ -33,21 +42,27 @@ export async function loadTask(id: string) {
   for (const a of assets ?? []) for (const v of (a.asset_versions ?? []) as AssetVersion[]) versionToAsset.set(v.id, a.id);
   const allComments = (comments ?? []) as Comment[];
   const commentCounts: Record<string, number> = {};
+  // The same counts with internal notes left out, for the team's client-view preview.
+  const clientCommentCounts: Record<string, number> = {};
   for (const c of allComments) {
     if (!c.asset_version_id || c.parent_id) continue;
     const aid = versionToAsset.get(c.asset_version_id);
-    if (aid) commentCounts[aid] = (commentCounts[aid] ?? 0) + 1;
+    if (!aid) continue;
+    commentCounts[aid] = (commentCounts[aid] ?? 0) + 1;
+    if (c.visibility === "client") clientCommentCounts[aid] = (clientCommentCounts[aid] ?? 0) + 1;
   }
 
-  const clientPeople = (members ?? []).map((m) => m.profile as unknown as Profile).filter(Boolean);
+  const clientPeople = members.map((m) => m.profile).filter((p): p is Profile => !!p);
   return {
     task: t,
     comments: allComments.filter((c) => !c.asset_version_id),
     allComments,
     assets: assetList,
     commentCounts,
+    clientCommentCounts,
     captions: (captions ?? []) as { id: string; body: string; created_at: string; created_by: string | null }[],
     clientPeople,
+    files: (files ?? []) as TaskFile[],
   };
 }
 
@@ -67,7 +82,7 @@ export async function loadAsset(assetId: string, versionId?: string) {
   const version = versions.find((v) => v.id === versionId) ?? versions[0];
   const { data: comments } = await supabase
     .from("comments")
-    .select("*")
+    .select(COMMENT_SELECT)
     .in("asset_version_id", versions.map((v) => v.id))
     .order("created_at");
   const { asset_versions: _v, ...rest } = asset;

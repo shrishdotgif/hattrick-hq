@@ -2,10 +2,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
-import { CalendarDays, ListTodo, Plus } from "lucide-react";
-import { requireTeam, getTeam } from "@/lib/auth";
+import { CalendarDays, Eye, ListTodo, Plus, SlidersHorizontal } from "lucide-react";
+import { requireTeam, getTeam, getUserId, getJobRoles, getMyClients } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchTasks, fetchTasksInRange, readFilters } from "@/lib/queries";
+import { getFieldConfig } from "@/lib/fields";
+import { resolveSetup } from "@/lib/field-setup";
+import { ClientFieldsSetup } from "@/components/client-fields-setup";
 import { columnFor, monthRange } from "@/lib/calendar";
 import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
@@ -15,48 +18,80 @@ import { Avatar } from "@/components/badges";
 import type { Profile } from "@/lib/types";
 
 export default async function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
-  const me = await requireTeam();
   const { id } = await params;
   const sp = await searchParams;
-  const view = sp.view === "list" ? "list" : "calendar";
+  const view = sp.view === "list" ? "list" : sp.view === "fields" ? "fields" : "calendar";
+  const g = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
+  const { base, from, to } = monthRange(g("m"));
+  const field = columnFor(g("date"));
+  const meId = await getUserId();
   const supabase = await createClient();
-  const { data: client } = await supabase.from("clients").select("*").eq("id", id).single();
+  // Fetch the client, its people, the team and the tasks all at once.
+  const [me, { data: client }, { data: memberRows }, team, tasks, roles, { options, fields, setups }, clients] = await Promise.all([
+    requireTeam(),
+    supabase.from("clients").select("*").eq("id", id).maybeSingle(),
+    supabase
+      .from("client_members")
+      .select("profile:profiles(id,full_name,email,avatar_url,kind,job_role)")
+      .eq("client_id", id),
+    getTeam(),
+    view === "fields"
+      ? Promise.resolve([])
+      : view === "list"
+      ? fetchTasks({ ...readFilters(sp), client: id }, meId)
+      : fetchTasksInRange(field.column, from, to, {
+          client: id, assignee: g("assignee"), platform: g("platform"), campaign: g("campaign"), meId,
+        }),
+    getJobRoles(),
+    getFieldConfig(),
+    getMyClients(),
+  ]);
+  // Filters list only what this client uses.
+  const setup = resolveSetup(id, options, fields, setups);
+  const labels = (kind: "platform" | "tag" | "campaign") => setup.options(kind).map((o) => o.label);
+  const platforms = setup.shows("platforms") ? labels("platform") : [];
+  const tags = setup.shows("tags") ? labels("tag") : [];
+  const campaigns = setup.shows("campaign") ? labels("campaign") : [];
   if (!client) notFound();
-  const { data: memberRows } = await supabase
-    .from("client_members")
-    .select("profile:profiles(id,full_name,email,avatar_url,kind,job_role)")
-    .eq("client_id", id);
   const members = (memberRows ?? []).map((r) => r.profile as unknown as Profile).filter(Boolean);
-  const team = await getTeam();
 
   const tab = (v: string, label: string, icon: React.ReactNode) => (
-    <Link href={`/clients/${id}${v === "list" ? "?view=list" : ""}`} data-active={view === v} className="seg-item flex-1 sm:flex-none [&>svg]:h-4 [&>svg]:w-4">
+    <Link
+      href={`/clients/${id}${v === "calendar" ? "" : `?view=${v}`}`}
+      data-active={view === v}
+      className="seg-item flex-1 sm:flex-none [&>svg]:h-4 [&>svg]:w-4"
+    >
       {icon}
       {label}
     </Link>
   );
 
   let body: React.ReactNode;
-  if (view === "list") {
-    const f = { ...readFilters(sp), client: id };
-    const tasks = await fetchTasks(f, me.id);
+  if (view === "fields") {
+    body = (
+      <ClientFieldsSetup
+        client={{ id: client.id, name: client.name }}
+        clients={clients.filter((c) => c.id !== id).map((c) => ({ id: c.id, name: c.name }))}
+        options={options.filter((o) => !o.client_id || o.client_id === id)}
+        fields={fields.filter((f) => !f.client_id || f.client_id === id)}
+        setup={setups.find((s) => s.client_id === id) ?? null}
+        canEdit={!!(me.role?.setup_client_fields || me.role?.manage_fields)}
+      />
+    );
+  } else if (view === "list") {
     body = (
       <div className="space-y-4">
         <Suspense>
-          <TaskFilters clients={[]} team={team} hide={["client"]} />
+          <TaskFilters clients={[]} team={team} roles={roles} platforms={platforms} tags={tags} campaigns={campaigns} hide={["client"]} />
         </Suspense>
         <TaskTable tasks={tasks} showClient={false} />
       </div>
     );
   } else {
-    const g = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
-    const { base, from, to } = monthRange(g("m"));
-    const field = columnFor(g("date"));
-    const tasks = await fetchTasksInRange(field.column, from, to, { client: id, assignee: g("assignee"), meId: me.id });
     body = (
       <div className="space-y-3">
         <Suspense>
-          <CalendarFilters team={team} />
+          <CalendarFilters team={team} platforms={platforms} campaigns={campaigns} />
         </Suspense>
         <Suspense>
           <Calendar
@@ -70,7 +105,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
               title: t.title,
               status: t.status,
               priority: t.priority,
-              platform: t.platform,
+              platforms: t.platforms ?? [],
               content_type: t.content_type,
               date: t[field.column]!,
               client: t.client,
@@ -107,11 +142,15 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
               </span>
             </div>
           </div>
-          <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+          <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto">
             <div className="seg flex-1 sm:flex-none">
               {tab("calendar", "Calendar", <CalendarDays />)}
               {tab("list", "Tasks", <ListTodo />)}
+              {tab("fields", "Fields", <SlidersHorizontal />)}
             </div>
+            <Link href={`/client-view/${id}`} className="btn-secondary" title="See this client's dashboard and calendar as they see it">
+              <Eye className="h-4 w-4" /> Client view
+            </Link>
             <Link href={`/tasks/new?client=${id}`} className="btn">
               <Plus className="h-4 w-4" /> New task
             </Link>

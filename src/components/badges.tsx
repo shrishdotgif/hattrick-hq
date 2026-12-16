@@ -50,6 +50,25 @@ export function ClientTag({ name, color }: { name: string; color: string }) {
   );
 }
 
+/** Colour of the Internal & ops space. */
+export const INTERNAL_COLOR = "#7c3aed";
+
+/** Shown where a client's name would be, for Internal & ops tasks. */
+export function InternalTag({ category }: { category?: string | null }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-700">
+      <ClientDot color={INTERNAL_COLOR} />
+      Internal{category ? ` · ${category}` : ""}
+    </span>
+  );
+}
+
+/** A task's client, or Internal for internal tasks. */
+export function TaskOwnerTag({ task }: { task: { internal?: boolean; category?: string | null; client: { name: string; color: string } | null } }) {
+  if (task.internal) return <InternalTag category={task.category} />;
+  return task.client ? <ClientTag name={task.client.name} color={task.client.color} /> : null;
+}
+
 // Deterministic, soft avatar colours so people are easy to tell apart.
 const AVATAR_TONES = [
   "bg-indigo-100 text-indigo-700",

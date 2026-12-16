@@ -8,6 +8,7 @@ Hattrick's task manager, content calendar and creative-review tool.
 - **Comments**: each task has internal comments and a separate **client board**, both with `@mentions`. Mentions create in-app notifications and send an email. People also get an email when a task is assigned to them.
 - **Asset review**: upload images and videos with versions (v1, v2…). You can pin comments to a spot, draw on an image or frame, and leave **frame-accurate video comments** (step with ← →, timeline markers, jump to a comment's frame). Each asset can be approved or have changes requested.
 - **Client portal**: clients sign in with an email link. They see only posts marked *Send to client*, with the creative, caption and publish date, plus the client board. They can approve a post or request changes.
+- **Client view**: the team can see a client's portal exactly as the client does (dashboard, calendar, each post and its creative) from **👁 Client view** on a client page or a task. Internal comments and tasks not sent to the client stay hidden, and every button is switched off. **Copy client link** copies the portal link to send the client; they open it after signing in with their email, and land on that post.
 - **Access control**: enforced in the database with Postgres row-level security. People only see the clients they're assigned to, and admins see everything. Clients never see internal comments, internal tasks or other clients' work. Only invited emails can sign in.
 
 Stack: Next.js 16 (App Router), Supabase (Postgres, Auth, RLS), Cloudflare R2 for files, and Resend for email (optional). It's hosted on Vercel.
@@ -21,14 +22,14 @@ You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) a
 ### 1. Supabase (database and login)
 
 1. Create a project at [supabase.com](https://supabase.com). Pick the region closest to the team (for India, choose **Mumbai**).
-2. Open **SQL Editor**, paste the contents of [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) and click **Run**.
-3. In the SQL editor, invite yourself as the first admin:
+2. Open **SQL Editor** and run each file in [`supabase/migrations`](supabase/migrations) in order (`0001_init.sql`, then `0002…`, `0003…`, `0004_roles_permissions.sql`, `0005_task_fields.sql`, `0006_internal_tasks.sql`, `0007_client_fields.sql`): paste its contents and click **Run**. Each is safe to run again, for example after an update or if an earlier run stopped partway.
+3. In the SQL editor, invite yourself as the first admin (you'll get the Admin role when you first sign in):
    ```sql
    insert into public.invites (email, app_role) values ('you@hattrick.in', 'admin');
    ```
 4. **Authentication → URL Configuration**
    - Site URL: `https://hq.yourdomain.com`
-   - Redirect URLs: `https://hq.yourdomain.com/**`
+   - Redirect URLs: `https://hq.yourdomain.com/**`, plus your Vercel address (for example `https://your-project.vercel.app/**`) if you also sign in there
 5. **Authentication → Sign In / Providers → Google**: turn it on.
    - In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), go to **Create credentials → OAuth client ID → Web application**.
    - Authorised redirect URI: the *Callback URL* that Supabase shows on the Google provider screen (`https://YOUR-PROJECT.supabase.co/auth/v1/callback`).
@@ -47,11 +48,14 @@ You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) a
      {
        "AllowedOrigins": ["https://hq.yourdomain.com"],
        "AllowedMethods": ["GET", "PUT", "HEAD"],
-       "AllowedHeaders": ["*"],
+       "AllowedHeaders": ["content-type"],
        "MaxAgeSeconds": 3600
      }
    ]
    ```
+   If you also use the app on its `*.vercel.app` address, add that address to `AllowedOrigins` too, or uploads from there will fail. Write each origin exactly as it appears in the browser's address bar, with no slash at the end.
+
+   For `S3_ENDPOINT`, use only `https://<account-id>.r2.cloudflarestorage.com` (the app also copes if the bucket name is left on the end). If an upload is blocked, the error under the uploader now says which of these settings is wrong.
 
 Files upload straight from the browser to R2, so large videos don't pass through the server. They're served through short-lived signed links, and only to people who can see the task.
 

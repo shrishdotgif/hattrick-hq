@@ -1,23 +1,18 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Bell, CalendarDays, CheckSquare, Home, ListTodo, LogOut, Plus, Users } from "lucide-react";
-import { requireTeam, getMyClients, displayName } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { Bell, Briefcase, CalendarDays, CheckSquare, Home, ListTodo, LogOut, Plus, Users } from "lucide-react";
+import { requireTeam, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
+import { canManageAnything, canSeeInternal } from "@/lib/permissions";
 import { NavLink, TabLink } from "@/components/nav-link";
 import { Avatar, ClientDot } from "@/components/badges";
 import { Logo, LogoMark } from "@/components/logo";
 import { signOut } from "@/app/actions/misc";
 
 export default async function TeamLayout({ children, modal }: LayoutProps<"/">) {
-  const me = await requireTeam();
-  const clients = await getMyClients();
-  const supabase = await createClient();
-  const { count: unread } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", me.id)
-    .is("read_at", null);
-  const isAdmin = me.app_role === "admin";
+  // Fetched side by side instead of one after another.
+  const [me, clients, unread] = await Promise.all([requireTeam(), getMyClients(), getUnreadCount()]);
+  const isAdmin = canManageAnything(me.role);
+  const internal = canSeeInternal(me.role);
 
   return (
     <div className="flex min-h-screen">
@@ -53,6 +48,15 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
                 <Users /> Team & clients
               </NavLink>
             )}
+            {internal && (
+              <>
+                <div className="eyebrow px-2.5 pb-1.5 pt-6">Workspace</div>
+                <NavLink href="/internal">
+                  <Briefcase className="!text-violet-500" />
+                  <span className="truncate">Internal &amp; ops</span>
+                </NavLink>
+              </>
+            )}
             <div className="eyebrow px-2.5 pb-1.5 pt-6">Clients</div>
             {clients.length === 0 && <p className="px-2.5 text-xs text-zinc-400">No clients assigned yet.</p>}
             {clients.map((c) => (
@@ -69,7 +73,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
           <Avatar profile={me} size={32} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">{displayName(me)}</div>
-            <div className="truncate text-xs text-zinc-500">{me.job_role ?? me.app_role[0].toUpperCase() + me.app_role.slice(1)}</div>
+            <div className="truncate text-xs text-zinc-500">{me.role?.name ?? me.job_role ?? me.app_role[0].toUpperCase() + me.app_role.slice(1)}</div>
           </div>
           <form action={signOut}>
             <button className="icon-btn" title="Sign out" aria-label="Sign out">
@@ -79,22 +83,27 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
         </div>
       </aside>
       <div className="min-w-0 flex-1">
-        <MobileHeader me={me} isAdmin={isAdmin} />
+        <MobileHeader me={me} isAdmin={isAdmin} internal={internal} />
         <main className="mx-auto max-w-7xl px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-8">{children}</main>
-        <MobileTabs unread={unread ?? 0} />
+        <MobileTabs unread={unread} />
         {modal}
       </div>
     </div>
   );
 }
 
-function MobileHeader({ me, isAdmin }: { me: Awaited<ReturnType<typeof requireTeam>>; isAdmin: boolean }) {
+function MobileHeader({ me, isAdmin, internal }: { me: Awaited<ReturnType<typeof requireTeam>>; isAdmin: boolean; internal: boolean }) {
   return (
     <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-zinc-200/80 bg-white/85 px-4 py-2.5 backdrop-blur md:hidden">
       <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
         <LogoMark size={26} /> Hattrick HQ
       </Link>
       <div className="ml-auto flex items-center gap-1">
+        {internal && (
+          <Link href="/internal" className="icon-btn" aria-label="Internal & ops">
+            <Briefcase className="h-[18px] w-[18px]" />
+          </Link>
+        )}
         {isAdmin && (
           <Link href="/admin" className="icon-btn" aria-label="Team & clients">
             <Users className="h-[18px] w-[18px]" />

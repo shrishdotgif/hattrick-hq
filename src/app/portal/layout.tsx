@@ -1,22 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Bell, CalendarDays, LogOut } from "lucide-react";
-import { getMe, getMyClients, displayName } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { getMe, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { signOut } from "@/app/actions/misc";
 import { Avatar } from "@/components/badges";
 import { LogoMark } from "@/components/logo";
 
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
-  const me = await getMe();
+  const [me, clients, unread] = await Promise.all([getMe(), getMyClients(), getUnreadCount()]);
   if (me.kind !== "client") redirect("/");
-  const clients = await getMyClients();
-  const supabase = await createClient();
-  const { count: unread } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", me.id)
-    .is("read_at", null);
   const single = clients.length === 1 ? clients[0] : null;
   return (
     <div className="min-h-screen">

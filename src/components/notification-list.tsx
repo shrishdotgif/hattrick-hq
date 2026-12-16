@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AtSign, BellOff, CheckCircle2, MessageSquare, UserPlus } from "lucide-react";
+import { AtSign, BellOff, Eye, CheckCircle2, MessageSquare, UserPlus } from "lucide-react";
 import type { Notification, Profile } from "@/lib/types";
 import { plainBody } from "@/lib/mentions";
 import { timeAgo } from "@/lib/dates";
@@ -9,6 +9,7 @@ import { EmptyState } from "./empty-state";
 const VERB: Record<string, string> = {
   mention: "mentioned you on",
   assigned: "assigned you",
+  review_requested: "asked you to review",
   client_comment: "commented on",
   client_decision: "responded on",
 };
@@ -16,6 +17,7 @@ const VERB: Record<string, string> = {
 const TYPE_ICON: Record<string, { icon: typeof AtSign; cls: string }> = {
   mention: { icon: AtSign, cls: "bg-brand-600" },
   assigned: { icon: UserPlus, cls: "bg-sky-500" },
+  review_requested: { icon: Eye, cls: "bg-violet-500" },
   client_comment: { icon: MessageSquare, cls: "bg-amber-500" },
   client_decision: { icon: CheckCircle2, cls: "bg-emerald-500" },
 };
@@ -60,7 +62,7 @@ export function NotificationList({
                   <span className="font-semibold text-zinc-900">{name}</span> {VERB[n.type] ?? "updated"}{" "}
                   {n.task_id && <span className="font-semibold text-zinc-900">{tasks.get(n.task_id) ?? "a task"}</span>}
                 </div>
-                {n.message && n.type !== "assigned" && (
+                {n.message && n.type !== "assigned" && n.type !== "review_requested" && (
                   <p className="mt-1.5 line-clamp-2 rounded-lg bg-white px-3 py-2 text-zinc-700 ring-1 ring-zinc-200/80">{plainBody(n.message)}</p>
                 )}
                 <div className="mt-1.5 text-xs text-zinc-400">{timeAgo(n.created_at)}</div>
