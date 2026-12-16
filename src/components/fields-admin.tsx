@@ -36,13 +36,13 @@ export function FieldsAdmin({ options, fields }: { options: TaskOption[]; fields
     <div className="space-y-6">
       {!migrated && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Task fields need a one-time database update before they can be edited: run supabase/migrations/0005_task_fields.sql in the Supabase SQL Editor.
+          Task fields need a one-time database update before they can be edited: run supabase/migrations/0005_task_fields.sql and 0006_client_fields.sql in the Supabase SQL Editor.
         </p>
       )}
       <section className="space-y-2">
         <h2 className="font-semibold">Pick-lists</h2>
         <p className="text-sm text-zinc-500">
-          The choices people pick from on every task. Renaming an option renames it on every task that uses it. Removing one leaves it on the tasks that already have it.
+          The choices every client starts with. Each client can turn options off or add its own on its Fields tab. Renaming an option renames it on every task that uses it. Removing one leaves it on the tasks that already have it.
         </p>
         <div className="grid gap-4 md:grid-cols-2">
           {OPTION_KINDS.map((k) => (
@@ -191,7 +191,7 @@ function CustomFields({ fields, disabled }: { fields: TaskField[]; disabled: boo
     <section className="space-y-2">
       <h2 className="font-semibold">Custom fields</h2>
       <p className="text-sm text-zinc-500">
-        Extra fields shown on every task, below the built-in ones. Only the team sees them. Archiving a field takes it off tasks but keeps its values, so you can restore it.
+        Extra fields shown on every client&apos;s tasks, below the built-in ones. A client can turn one off on its Fields tab. Only the team sees them. Archiving a field takes it off tasks but keeps its values, so you can restore it.
       </p>
       <div className="card divide-y divide-zinc-100">
         {live.length === 0 && <p className="p-4 text-sm text-zinc-400">No custom fields yet.</p>}

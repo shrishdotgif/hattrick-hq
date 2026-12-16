@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireTeam, getMyClients, getTeam, displayName } from "@/lib/auth";
-import { getCampaigns, getTaskFields, getTaskOptions } from "@/lib/fields";
+import { getFieldConfig } from "@/lib/fields";
 import { TaskFiles } from "@/components/task-files";
 import { loadTask, mergePeople } from "@/lib/task-data";
 import { TaskForm, TitleEditor } from "@/components/task-form";
@@ -16,8 +16,8 @@ import { CopyLinkButton } from "@/components/copy-link-button";
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
 export async function TaskDetail({ id, fullPage = false }: { id: string; fullPage?: boolean }) {
   // Everything the pop-up needs is fetched at once rather than in turn.
-  const [me, data, clients, team, options, fields, campaigns] = await Promise.all([
-    requireTeam(), loadTask(id), getMyClients(), getTeam(), getTaskOptions(), getTaskFields(), getCampaigns(),
+  const [me, data, clients, team, { options, fields, setups }] = await Promise.all([
+    requireTeam(), loadTask(id), getMyClients(), getTeam(), getFieldConfig(),
   ]);
   if (!data) notFound();
   const { task, comments, assets, commentCounts, captions, clientPeople, files } = data;
@@ -103,7 +103,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
             canDelete={canDelete}
             options={options}
             fields={fields}
-            campaigns={campaigns}
+            setups={setups}
             perms={me.role}
           />
         </aside>

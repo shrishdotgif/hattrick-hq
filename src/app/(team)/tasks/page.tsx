@@ -3,25 +3,23 @@ import { Suspense } from "react";
 import { requireTeam, getMyClients, getTeam, getUserId, getJobRoles } from "@/lib/auth";
 import { fetchTasks, readFilters } from "@/lib/queries";
 import { TaskFilters } from "@/components/task-filters";
-import { getCampaigns, getTaskOptions } from "@/lib/fields";
+import { getTaskOptions } from "@/lib/fields";
+import { optionLabels } from "@/lib/field-setup";
 import { TaskTable } from "@/components/task-table";
 
 export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const f = readFilters(await searchParams);
   const meId = await getUserId();
-  const [, tasks, clients, team, roles, options, campaigns] = await Promise.all([
+  const [, tasks, clients, team, roles, options] = await Promise.all([
     requireTeam(),
     fetchTasks(f, meId),
     getMyClients(),
     getTeam(),
     getJobRoles(),
     getTaskOptions(),
-    getCampaigns(),
   ]);
-  const clientIds = new Set(clients.map((c) => c.id));
-  const campaignNames = [
-    ...new Set(campaigns.filter((c) => clientIds.has(c.client_id) && (!f.client || c.client_id === f.client)).map((c) => c.campaign)),
-  ];
+  // Filter choices from every client shown (or the one picked).
+  const clientIds = new Set(f.client ? [f.client] : clients.map((c) => c.id));
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -35,9 +33,9 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
           clients={clients}
           team={team}
           roles={roles}
-          platforms={options.filter((o) => o.kind === "platform").map((o) => o.label)}
-          tags={options.filter((o) => o.kind === "tag").map((o) => o.label)}
-          campaigns={campaignNames}
+          platforms={optionLabels("platform", options, clientIds)}
+          tags={optionLabels("tag", options, clientIds)}
+          campaigns={optionLabels("campaign", options, clientIds)}
         />
       </Suspense>
       <p className="text-xs text-zinc-500">{tasks.length} tasks</p>

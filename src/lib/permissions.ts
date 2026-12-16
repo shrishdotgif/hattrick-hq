@@ -20,6 +20,7 @@ export type Role = {
   manage_clients: boolean;
   manage_roles: boolean;
   manage_fields: boolean;
+  setup_client_fields: boolean;
 };
 
 export type BoolPerm = Exclude<keyof Role, "id" | "name" | "builtin" | "delete_tasks">;
@@ -59,7 +60,8 @@ export const PERMISSION_GROUPS: { title: string; rows: Row[] }[] = [
       { kind: "bool", key: "manage_team", label: "Invite people and change their roles", hint: "People and Invite tabs" },
       { kind: "bool", key: "manage_clients", label: "Add, edit and archive clients", hint: "Clients tab" },
       { kind: "bool", key: "manage_roles", label: "Manage roles", hint: "This tab" },
-      { kind: "bool", key: "manage_fields", label: "Manage task fields", hint: "Pick-lists and custom fields" },
+      { kind: "bool", key: "manage_fields", label: "Manage workspace task fields", hint: "Pick-lists and custom fields every client starts with" },
+      { kind: "bool", key: "setup_client_fields", label: "Set up client fields", hint: "Each client's Fields tab, for the clients they see" },
     ],
   },
 ];
@@ -74,7 +76,7 @@ export const DELETE_SCOPES: { value: DeleteScope; label: string }[] = [
 export const ROLE_FIELDS = [
   "all_clients", "create_tasks", "edit_tasks", "approve_status", "send_to_client", "delete_tasks",
   "upload_files", "approve_files", "delete_comments", "resolve_comments", "manage_team", "manage_clients",
-  "manage_roles", "manage_fields",
+  "manage_roles", "manage_fields", "setup_client_fields",
 ] as const;
 
 export const isAdminRole = (r: Pick<Role, "builtin"> | null | undefined) => r?.builtin === "admin";
@@ -143,5 +145,6 @@ export function legacyRole(appRole: string): Role {
     manage_clients: admin,
     manage_roles: admin,
     manage_fields: admin,
+    setup_client_fields: appRole !== "member",
   };
 }
