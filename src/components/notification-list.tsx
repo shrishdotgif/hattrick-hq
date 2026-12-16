@@ -47,7 +47,11 @@ export function NotificationList({
         const t = TYPE_ICON[n.type];
         return (
           <li key={n.id}>
-            <Link href={`/n/${n.id}`} className={`relative flex gap-3.5 px-4 py-4 transition hover:bg-zinc-50 sm:px-5 ${n.read_at ? "" : "bg-brand-50/40"}`}>
+            <Link
+              href={`/n/${n.id}`}
+              // Opening a notification marks it read, so it must not be fetched ahead of a click.
+              prefetch={false}
+              className={`relative flex gap-3.5 px-4 py-4 transition hover:bg-zinc-50 sm:px-5 ${n.read_at ? "" : "bg-brand-50/40"}`}>
               {!n.read_at && <span className="absolute inset-y-0 left-0 w-0.5 bg-brand-600" />}
               <span className="relative h-fit shrink-0">
                 <Avatar profile={actor ?? null} size={36} />

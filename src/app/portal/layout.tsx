@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Bell, CalendarDays, LogOut } from "lucide-react";
+import { Bell, CalendarDays, LogOut, Settings } from "lucide-react";
 import { getMe, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { signOut } from "@/app/actions/misc";
 import { Avatar, ClientAvatar } from "@/components/badges";
+import { UnreadBadge } from "@/components/unread-badge";
+import { NotificationsLive } from "@/components/notifications-live";
 import { LogoMark } from "@/components/logo";
 
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
@@ -31,7 +33,10 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
             </Link>
             <Link href="/portal/notifications" className="btn-ghost relative">
               <Bell className="h-4 w-4" /> <span className="hidden sm:inline">Notifications</span>
-              {unread ? <span className="count bg-brand-600 text-white">{unread}</span> : null}
+              <UnreadBadge initial={unread} className="count bg-brand-600 text-white" />
+            </Link>
+            <Link href="/portal/settings" className="btn-ghost">
+              <Settings className="h-4 w-4" /> <span className="hidden sm:inline">Settings</span>
             </Link>
             <span className="mx-2 hidden h-5 w-px bg-zinc-200 sm:block" />
             <span className="hidden items-center gap-2 pr-1 text-sm font-medium text-zinc-700 sm:flex">
@@ -46,6 +51,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10">{children}</main>
+      <NotificationsLive userId={me.id} prefs={me.notify_prefs ?? null} mutedUntil={me.muted_until ?? null} />
     </div>
   );
 }

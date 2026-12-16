@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Bell, Briefcase, CalendarDays, CheckSquare, Home, ListTodo, LogOut, Plus, Users } from "lucide-react";
+import { Bell, Briefcase, CalendarDays, CheckSquare, Home, ListTodo, LogOut, Plus, Settings, Users } from "lucide-react";
 import { requireTeam, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { canManageAnything, canSeeInternal } from "@/lib/permissions";
 import { NavLink, TabLink } from "@/components/nav-link";
-import { Avatar, ClientDot, ClientMark } from "@/components/badges";
+import { Avatar, ClientMark } from "@/components/badges";
+import { UnreadBadge } from "@/components/unread-badge";
+import { NotificationsLive } from "@/components/notifications-live";
 import { Logo, LogoMark } from "@/components/logo";
 import { signOut } from "@/app/actions/misc";
 
@@ -41,7 +43,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
             </NavLink>
             <NavLink href="/notifications">
               <Bell /> Notifications
-              {!!unread && <span className="count ml-auto bg-brand-600 text-white">{unread}</span>}
+              <UnreadBadge initial={unread} />
             </NavLink>
             {isAdmin && (
               <NavLink href="/admin">
@@ -75,6 +77,9 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
             <div className="truncate text-sm font-semibold">{displayName(me)}</div>
             <div className="truncate text-xs text-zinc-500">{me.role?.name ?? me.job_role ?? me.app_role[0].toUpperCase() + me.app_role.slice(1)}</div>
           </div>
+          <Link href="/settings" className="icon-btn" title="Notification settings" aria-label="Notification settings">
+            <Settings className="h-4 w-4" />
+          </Link>
           <form action={signOut}>
             <button className="icon-btn" title="Sign out" aria-label="Sign out">
               <LogOut className="h-4 w-4" />
@@ -87,6 +92,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
         <main className="mx-auto max-w-7xl px-4 pb-28 pt-5 md:px-8 md:pb-12 md:pt-8">{children}</main>
         <MobileTabs unread={unread} />
         {modal}
+        <NotificationsLive userId={me.id} prefs={me.notify_prefs ?? null} mutedUntil={me.muted_until ?? null} />
       </div>
     </div>
   );
@@ -109,6 +115,9 @@ function MobileHeader({ me, isAdmin, internal }: { me: Awaited<ReturnType<typeof
             <Users className="h-[18px] w-[18px]" />
           </Link>
         )}
+        <Link href="/settings" className="icon-btn" aria-label="Notification settings">
+          <Settings className="h-[18px] w-[18px]" />
+        </Link>
         <form action={signOut}>
           <button className="icon-btn" aria-label="Sign out">
             <LogOut className="h-[18px] w-[18px]" />
@@ -140,7 +149,7 @@ function MobileTabs({ unread }: { unread: number }) {
         </TabLink>
         <TabLink href="/notifications" label="Inbox">
           <Bell />
-          {!!unread && <span className="count absolute left-1/2 top-1 ml-1 bg-brand-600 text-white">{unread}</span>}
+          <UnreadBadge initial={unread} className="count absolute left-1/2 top-1 ml-1 bg-brand-600 text-white" />
         </TabLink>
       </nav>
     </Suspense>
