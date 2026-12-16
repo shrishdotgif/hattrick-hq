@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireTeam, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { canManageAnything, canSeeInternal } from "@/lib/permissions";
 import { NavLink } from "@/components/nav-link";
+import { UnreadBadge } from "@/components/unread-badge";
 import { Avatar, ClientDot, INTERNAL_COLOR } from "@/components/badges";
 import { signOut } from "@/app/actions/misc";
 
@@ -22,7 +23,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
             <NavLink href="/calendar">Calendar</NavLink>
             <NavLink href="/notifications">
               Notifications
-              {!!unread && <span className="ml-auto rounded-full bg-red-500 px-1.5 text-xs font-semibold text-white">{unread}</span>}
+              <UnreadBadge initial={unread} />
             </NavLink>
             {canManageAnything(me.role) && <NavLink href="/admin">Team & clients</NavLink>}
             {canSeeInternal(me.role) && (
@@ -76,7 +77,7 @@ function MobileNav({ unread, isAdmin, internal }: { unread: number; isAdmin: boo
       <Link className={link} href="/tasks">Tasks</Link>
       <Link className={link} href="/calendar">Calendar</Link>
       {internal && <Link className={link} href="/internal">Internal</Link>}
-      <Link className={link} href="/notifications">Inbox{unread ? ` (${unread})` : ""}</Link>
+      <Link className={link} href="/notifications">Inbox<UnreadBadge initial={unread} variant="text" /></Link>
       {isAdmin && <Link className={link} href="/admin">Admin</Link>}
     </div>
   );

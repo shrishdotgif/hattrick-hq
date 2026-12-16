@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getMe, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { signOut } from "@/app/actions/misc";
 import { ClientDot } from "@/components/badges";
+import { UnreadBadge } from "@/components/unread-badge";
 
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
   const [me, clients, unread] = await Promise.all([getMe(), getMyClients(), getUnreadCount()]);
@@ -21,7 +22,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
               Calendar
             </Link>
             <Link href="/portal/notifications" className="btn-ghost">
-              Notifications{unread ? <span className="rounded-full bg-red-500 px-1.5 text-xs text-white">{unread}</span> : null}
+              Notifications<UnreadBadge initial={unread} />
             </Link>
             <span className="hidden px-2 text-zinc-500 sm:inline">{displayName(me)}</span>
             <form action={signOut}>

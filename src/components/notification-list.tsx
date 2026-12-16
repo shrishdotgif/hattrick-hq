@@ -28,7 +28,12 @@ export function NotificationList({
         const actor = n.actor_id ? actors.get(n.actor_id) : undefined;
         const name = actor ? actor.full_name || actor.email : "Someone";
         return (
-          <Link key={n.id} href={`/n/${n.id}`} className={`flex gap-3 p-4 hover:bg-zinc-50 ${n.read_at ? "" : "bg-indigo-50/40"}`}>
+          <Link
+            key={n.id}
+            href={`/n/${n.id}`}
+            // Opening a notification marks it read, so it must not be fetched ahead of a click.
+            prefetch={false}
+            className={`flex gap-3 p-4 hover:bg-zinc-50 ${n.read_at ? "" : "bg-indigo-50/40"}`}>
             <Avatar profile={actor ?? null} size={30} />
             <div className="min-w-0 flex-1 text-sm">
               <div>
