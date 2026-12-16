@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { addComment, deleteComment, setCommentResolved } from "@/app/actions/comments";
+import { addComment, deleteComment, editComment, setCommentResolved, toggleReaction } from "@/app/actions/comments";
 import type { Comment, Profile } from "@/lib/types";
 import { timeAgo } from "@/lib/dates";
 import { Avatar } from "./badges";
@@ -9,6 +9,20 @@ import { MentionInput, encodeMentions } from "./mention-input";
 import { RichBody } from "./rich-body";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role" | "kind">;
+type Me = Pick<Profile, "id" | "kind"> & { role?: Profile["role"] };
+
+const QUICK_EMOJI = ["👍", "❤️", "😂", "🔥", "👀", "✅", "🙌", "🎉"];
+const MORE_EMOJI = ["👏", "💯", "🤔", "😍", "😅", "🙏", "💡", "⚡", "🚀", "😬", "👎", "❌", "⭐", "📌", "🎬", "✨"];
+
+/** "@[Ana](id)" back to "@Ana", with the picks needed to encode it again on save. */
+function decodeMentions(body: string) {
+  const picked: { id: string; name: string }[] = [];
+  const text = body.replace(/@\[([^\]]*)\]\(([0-9a-fA-F-]{36})\)/g, (_m, name: string, id: string) => {
+    picked.push({ id, name });
+    return `@${name}`;
+  });
+  return { text, picked };
+}
 
 export function CommentThread({
   taskId,
@@ -18,15 +32,18 @@ export function CommentThread({
   canChooseVisibility,
   defaultVisibility = "internal",
   readOnly = false,
+  canDeleteOthers = false,
 }: {
   taskId: string;
   comments: Comment[];
   people: Person[];
-  me: Pick<Profile, "id" | "kind">;
+  me: Me;
   canChooseVisibility: boolean;
   defaultVisibility?: "internal" | "client";
   /** Client-view preview: show the thread without reply boxes. */
   readOnly?: boolean;
+  /** The signed-in person's role may delete other people's comments. */
+  canDeleteOthers?: boolean;
 }) {
   const [tab, setTab] = useState<"internal" | "client">(canChooseVisibility ? defaultVisibility : "client");
   const byId = new Map(people.map((p) => [p.id, p]));
@@ -61,10 +78,10 @@ export function CommentThread({
         {roots.length === 0 && <p className="text-sm text-zinc-400">No comments yet.</p>}
         {roots.map((c) => (
           <div key={c.id}>
-            <CommentItem c={c} author={byId.get(c.author_id)} me={me} />
+            <CommentItem c={c} author={byId.get(c.author_id)} me={me} canDeleteOthers={canDeleteOthers} people={mentionable} byId={byId} readOnly={readOnly} />
             <div className="ml-9 mt-2 space-y-2 border-l border-zinc-100 pl-3">
               {replies(c.id).map((r) => (
-                <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} />
+                <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} canDeleteOthers={canDeleteOthers} people={mentionable} byId={byId} readOnly={readOnly} />
               ))}
               {!readOnly && <Composer taskId={taskId} visibility={tab} people={mentionable} parentId={c.id} compact />}
             </div>
@@ -89,16 +106,49 @@ export function CommentItem({
   extra,
   onClick,
   active,
+  canDeleteOthers = false,
+  people = [],
+  byId,
+  readOnly = false,
 }: {
   c: Comment;
   author: Person | undefined;
-  me: Pick<Profile, "id" | "kind">;
+  me: Me;
   extra?: React.ReactNode;
   onClick?: () => void;
   active?: boolean;
+  canDeleteOthers?: boolean;
+  /** People who can be @mentioned when editing. */
+  people?: Person[];
+  /** Everyone, to name who reacted. */
+  byId?: Map<string, Person>;
+  readOnly?: boolean;
 }) {
   const [pending, start] = useTransition();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [picked, setPicked] = useState<{ id: string; name: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const name = author ? author.full_name || author.email.split("@")[0] : "Hattrick team";
+  const mine = c.author_id === me.id;
+  const canResolve = !c.parent_id && (mine || !!me.role?.resolve_comments);
+  const canDelete = mine || canDeleteOthers;
+
+  const run = (fn: () => Promise<{ error?: string } | { ok: boolean }>, after?: () => void) =>
+    start(async () => {
+      const r = await fn();
+      if ("error" in r && r.error) setError(r.error);
+      else {
+        setError(null);
+        after?.();
+      }
+    });
+
+  function save() {
+    if (!draft.trim()) return;
+    run(() => editComment(c.id, encodeMentions(draft, picked)), () => setEditing(false));
+  }
+
   return (
     <div
       onClick={onClick}
@@ -110,36 +160,150 @@ export function CommentItem({
           <span className="font-semibold text-zinc-900">{name}</span>
           {author?.kind === "client" && <span className="chip bg-amber-100 text-amber-800">Client</span>}
           {extra}
-          <span className="text-zinc-400">{timeAgo(c.created_at)}</span>
-          <span className="ml-auto hidden gap-2 group-hover:flex">
-            {(me.kind === "team" || c.author_id === me.id) && !c.parent_id && (
-              <button
-                disabled={pending}
-                className="text-zinc-500 hover:text-zinc-900"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  start(async () => void (await setCommentResolved(c.id, !c.resolved)));
-                }}
-              >
-                {c.resolved ? "Reopen" : "Resolve"}
-              </button>
-            )}
-            {c.author_id === me.id && (
-              <button
-                disabled={pending}
-                className="text-zinc-500 hover:text-red-600"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (confirm("Delete this comment?")) start(async () => void (await deleteComment(c.id)));
-                }}
-              >
-                Delete
-              </button>
-            )}
+          <span className="text-zinc-400">
+            {timeAgo(c.created_at)}
+            {c.edited_at && <span title={`Edited ${timeAgo(c.edited_at)}`}> · edited</span>}
           </span>
+          {!readOnly && !editing && (
+            <span className="ml-auto hidden gap-2 group-hover:flex group-focus-within:flex">
+              {mine && (
+                <button
+                  disabled={pending}
+                  className="text-zinc-500 hover:text-zinc-900"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const d = decodeMentions(c.body);
+                    setDraft(d.text);
+                    setPicked(d.picked);
+                    setEditing(true);
+                  }}
+                >
+                  Edit
+                </button>
+              )}
+              {canResolve && (
+                <button
+                  disabled={pending}
+                  className="text-zinc-500 hover:text-zinc-900"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    run(() => setCommentResolved(c.id, !c.resolved));
+                  }}
+                >
+                  {c.resolved ? "Reopen" : "Resolve"}
+                </button>
+              )}
+              {canDelete && (
+                <button
+                  disabled={pending}
+                  className="text-zinc-500 hover:text-red-600"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (confirm("Delete this comment?")) run(() => deleteComment(c.id));
+                  }}
+                >
+                  Delete
+                </button>
+              )}
+            </span>
+          )}
         </div>
-        <RichBody body={c.body} />
+        {editing ? (
+          <div className="mt-1 space-y-2" onClick={(e) => e.stopPropagation()}>
+            <MentionInput value={draft} onChange={setDraft} onPick={(p) => setPicked((x) => [...x, p])} people={people} onSubmit={save} autoFocus />
+            <div className="flex items-center gap-2">
+              <button onClick={save} disabled={pending || !draft.trim()} className="btn !py-1.5">
+                {pending ? "Saving…" : "Save"}
+              </button>
+              <button onClick={() => setEditing(false)} className="btn-ghost">
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <RichBody body={c.body} />
+        )}
+        <Reactions c={c} me={me} byId={byId} readOnly={readOnly} />
+        {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
       </div>
+    </div>
+  );
+}
+
+function Reactions({ c, me, byId, readOnly }: { c: Comment; me: Me; byId?: Map<string, Person>; readOnly?: boolean }) {
+  const [pending, start] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  // Shown straight away, then confirmed by the server.
+  const [local, setLocal] = useState<Comment["reactions"] | null>(null);
+  const reactions = local ?? c.reactions ?? [];
+  const groups = new Map<string, string[]>();
+  for (const r of reactions) groups.set(r.emoji, [...(groups.get(r.emoji) ?? []), r.user_id]);
+
+  function toggle(emoji: string) {
+    setOpen(false);
+    const has = reactions.some((r) => r.emoji === emoji && r.user_id === me.id);
+    setLocal(has ? reactions.filter((r) => !(r.emoji === emoji && r.user_id === me.id)) : [...reactions, { emoji, user_id: me.id }]);
+    start(async () => {
+      await toggleReaction(c.id, emoji);
+      setLocal(null);
+    });
+  }
+
+  const nameOf = (id: string) => {
+    if (id === me.id) return "You";
+    const p = byId?.get(id);
+    return p ? p.full_name || p.email.split("@")[0] : "Someone";
+  };
+
+  if (!groups.size && readOnly) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      {[...groups.entries()].map(([emoji, users]) => {
+        const minePick = users.includes(me.id);
+        return (
+          <button
+            key={emoji}
+            type="button"
+            disabled={readOnly || pending}
+            onClick={() => toggle(emoji)}
+            title={`${users.map(nameOf).join(", ")} reacted with ${emoji}`}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${minePick ? "border-blue-300 bg-blue-50 text-blue-900" : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"}`}
+          >
+            <span>{emoji}</span>
+            <span>{users.length}</span>
+          </button>
+        );
+      })}
+      {!readOnly && (
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-label="Add reaction"
+            title="Add reaction"
+            className={`rounded-full border border-zinc-200 px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 ${groups.size ? "" : "hidden group-hover:inline-block"} ${open ? "!inline-block" : ""}`}
+          >
+            ☺+
+          </button>
+          {open && (
+            <div className="absolute left-0 z-30 mt-1 w-[19rem] rounded-lg border border-zinc-200 bg-white p-2 shadow-lg">
+              <div className="flex flex-wrap gap-1">
+                {(more ? [...QUICK_EMOJI, ...MORE_EMOJI] : QUICK_EMOJI).map((e) => (
+                  <button key={e} type="button" onClick={() => toggle(e)} className="rounded p-1 text-lg hover:bg-zinc-100" aria-label={`React with ${e}`}>
+                    {e}
+                  </button>
+                ))}
+              </div>
+              {!more && (
+                <button type="button" onClick={() => setMore(true)} className="mt-1 text-xs text-zinc-500 hover:text-zinc-900">
+                  More emoji
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

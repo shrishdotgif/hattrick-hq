@@ -68,15 +68,49 @@ export async function addComment(input: NewComment) {
 
 export async function setCommentResolved(id: string, resolved: boolean) {
   const supabase = await createClient();
-  const { error } = await supabase.from("comments").update({ resolved }).eq("id", id);
+  const { error, count } = await supabase.from("comments").update({ resolved }, { count: "exact" }).eq("id", id);
   if (error) return { error: error.message };
+  if (!count) return { error: "Only the person who wrote it, an Admin or a Manager can resolve this comment" };
   revalidatePath("/", "layout");
   return { ok: true };
 }
 
 export async function deleteComment(id: string) {
   const supabase = await createClient();
-  const { error } = await supabase.from("comments").delete().eq("id", id);
+  const { error, count } = await supabase.from("comments").delete({ count: "exact" }).eq("id", id);
+  if (error) return { error: error.message };
+  if (!count) return { error: "Your role can't delete this comment" };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function editComment(id: string, body: string) {
+  const text = body.trim();
+  if (!text) return { error: "Comment is empty" };
+  const supabase = await createClient();
+  const { error, count } = await supabase.from("comments").update({ body: text }, { count: "exact" }).eq("id", id);
+  if (error) return { error: error.message };
+  if (!count) return { error: "Only the person who wrote a comment can edit it" };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Add my reaction, or take it away if I already reacted with that emoji. */
+export async function toggleReaction(commentId: string, emoji: string) {
+  const me = await getMe();
+  const e = emoji.trim().slice(0, 16);
+  if (!e) return { error: "Pick an emoji" };
+  const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("comment_reactions")
+    .select("emoji")
+    .eq("comment_id", commentId)
+    .eq("user_id", me.id)
+    .eq("emoji", e)
+    .maybeSingle();
+  const { error } = existing
+    ? await supabase.from("comment_reactions").delete().eq("comment_id", commentId).eq("user_id", me.id).eq("emoji", e)
+    : await supabase.from("comment_reactions").insert({ comment_id: commentId, user_id: me.id, emoji: e });
   if (error) return { error: error.message };
   revalidatePath("/", "layout");
   return { ok: true };

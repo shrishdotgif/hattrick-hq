@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { requestClientLogoUpload, saveClientDetails } from "@/app/actions/admin";
 import { CLIENT_COLORS } from "@/lib/constants";
 import type { Client } from "@/lib/types";
+import { diagnoseUpload } from "@/app/actions/assets";
+import { BLOCKED, putWithProgress } from "./asset-uploader";
 import { clientLogoUrl } from "./badges";
 
-/** "Edit" button that opens a form for the client's name, logo, colour and contact details. Admins only. */
+/** "Edit" button that opens a form for the client's name, logo, colour and contact details. Only for roles that can manage clients. */
 export function EditClientButton({ client, className = "btn-secondary", label = "✎ Edit client" }: { client: Client; className?: string; label?: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -44,13 +46,17 @@ function EditClientDialog({ client, onClose }: { client: Client; onClose: () => 
     try {
       const res = await requestClientLogoUpload(client.id, { filename: file.name, mime: file.type, size: file.size });
       if ("error" in res) throw new Error(res.error);
-      const put = await fetch(res.url, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
-      if (!put.ok) throw new Error(`Upload failed (${put.status})`);
+      try {
+        await putWithProgress(res.url, file, () => {});
+      } catch (e) {
+        if ((e as Error).message !== BLOCKED) throw e;
+        const why = await diagnoseUpload({ url: res.url, mime: file.type }).catch(() => null);
+        throw new Error(why?.message || BLOCKED);
+      }
       setLogoKey(res.key);
       setPreview(URL.createObjectURL(file));
     } catch (e) {
-      const msg = (e as Error).message;
-      setError(msg === "Failed to fetch" ? "Upload failed. Check the storage bucket's CORS settings." : msg);
+      setError((e as Error).message);
     } finally {
       setUploading(false);
       if (fileInput.current) fileInput.current.value = "";

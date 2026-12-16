@@ -27,19 +27,25 @@ export function AssetReview({
   backHref,
   isTeam,
   preview = false,
+  canUpload = true,
+  canApprove = true,
 }: {
   asset: Asset;
   versions: AssetVersion[];
   version: AssetVersion;
   comments: Comment[];
   people: Person[];
-  me: Pick<Profile, "id" | "kind">;
+  me: Pick<Profile, "id" | "kind"> & { role?: Profile["role"] };
   taskId: string;
   taskTitle: string;
   backHref: string;
   isTeam: boolean;
   /** Client-view preview: read-only, no feedback box or approve buttons. */
   preview?: boolean;
+  /** Team member's role allows uploading, renaming and deleting files. */
+  canUpload?: boolean;
+  /** Team member's role allows approving files. */
+  canApprove?: boolean;
 }) {
   const router = useRouter();
   const isVideo = asset.kind === "video";
@@ -257,7 +263,7 @@ export function AssetReview({
           <Link href={backHref} className="btn-ghost">
             ← {taskTitle}
           </Link>
-          <AssetTitle asset={asset} editable={isTeam} />
+          <AssetTitle asset={asset} editable={isTeam && canUpload} />
           <AssetStatusChip status={asset.status} />
           <select
             value={version.id}
@@ -273,9 +279,9 @@ export function AssetReview({
             ))}
           </select>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <StatusButtons asset={asset} isTeam={isTeam} preview={preview} />
-            {isTeam && <AssetUploader taskId={taskId} assetId={asset.id} label="Upload new version" compact />}
-            {isTeam && <DeleteAsset assetId={asset.id} backHref={backHref} />}
+            <StatusButtons asset={asset} isTeam={isTeam} preview={preview} canApprove={!isTeam || canApprove} />
+            {isTeam && canUpload && <AssetUploader taskId={taskId} assetId={asset.id} label="Upload new version" compact />}
+            {isTeam && canUpload && <DeleteAsset assetId={asset.id} backHref={backHref} />}
           </div>
         </div>
 
@@ -443,6 +449,10 @@ export function AssetReview({
                 c={c}
                 author={byId.get(c.author_id)}
                 me={me}
+                people={mentionable}
+                byId={byId}
+                readOnly={preview}
+                canDeleteOthers={!!me.role?.delete_comments}
                 active={c.id === activeId}
                 onClick={() => focusComment(c)}
                 extra={
@@ -459,7 +469,7 @@ export function AssetReview({
               />
               <div className="ml-9 mt-1 space-y-1 border-l border-zinc-100 pl-3">
                 {replies(c.id).map((r) => (
-                  <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} />
+                  <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} people={mentionable} byId={byId} readOnly={preview} canDeleteOthers={!!me.role?.delete_comments} />
                 ))}
                 {!preview && (
                   <Composer taskId={taskId} visibility={tab} people={mentionable} parentId={c.id} assetVersionId={version.id} compact />
@@ -538,7 +548,17 @@ function AssetTitle({ asset, editable }: { asset: Asset; editable: boolean }) {
   );
 }
 
-function StatusButtons({ asset, isTeam, preview = false }: { asset: Asset; isTeam: boolean; preview?: boolean }) {
+function StatusButtons({
+  asset,
+  isTeam,
+  preview = false,
+  canApprove = true,
+}: {
+  asset: Asset;
+  isTeam: boolean;
+  preview?: boolean;
+  canApprove?: boolean;
+}) {
   const [pending, start] = useTransition();
   const set = (s: "in_review" | "changes_requested" | "approved") =>
     start(async () => {
@@ -557,7 +577,7 @@ function StatusButtons({ asset, isTeam, preview = false }: { asset: Asset; isTea
           Request changes
         </button>
       )}
-      {asset.status !== "approved" && (
+      {asset.status !== "approved" && canApprove && (
         <button
           disabled={pending || preview}
           onClick={() => set("approved")}

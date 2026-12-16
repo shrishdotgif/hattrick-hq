@@ -2,17 +2,19 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { finalizeUpload, requestUpload } from "@/app/actions/assets";
+import { diagnoseUpload, finalizeUpload, requestUpload } from "@/app/actions/assets";
 
-function putWithProgress(url: string, file: File, onProgress: (p: number) => void) {
+export const BLOCKED = "Upload failed. Check the storage bucket's CORS settings.";
+
+export function putWithProgress(url: string, file: File, onProgress: (p: number) => void) {
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
-    xhr.setRequestHeader("Content-Type", file.type);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status})`)));
-    xhr.onerror = () => reject(new Error("Upload failed. Check the storage bucket's CORS settings."));
-    xhr.send(file);
+    xhr.onerror = () => reject(new Error(BLOCKED));
+    // Send the bytes without a Content-Type header so the bucket's CORS check stays simple.
+    xhr.send(file.slice(0, file.size, ""));
   });
 }
 
@@ -42,9 +44,15 @@ export function AssetUploader({
       try {
         const res = await requestUpload({ taskId, filename: file.name, mime: file.type, size: file.size });
         if ("error" in res) throw new Error(res.error);
-        await putWithProgress(res.url, file, (p) =>
-          setProgress((prev) => prev.map((x, j) => (j === i ? { ...x, p } : x))),
-        );
+        try {
+          await putWithProgress(res.url, file, (p) =>
+            setProgress((prev) => prev.map((x, j) => (j === i ? { ...x, p } : x))),
+          );
+        } catch (e) {
+          if ((e as Error).message !== BLOCKED) throw e;
+          const why = await diagnoseUpload({ url: res.url, mime: file.type }).catch(() => null);
+          throw new Error(why?.message ? `Upload failed. ${why.message}` : BLOCKED);
+        }
         const done = await finalizeUpload({
           taskId,
           assetId: assetId ?? null,

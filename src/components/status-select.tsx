@@ -2,9 +2,22 @@
 
 import { useTransition } from "react";
 import { setTaskField } from "@/app/actions/tasks";
-import { STATUSES, statusMeta } from "@/lib/constants";
+import { statusesFor, statusMeta } from "@/lib/constants";
 
-export function StatusSelect({ taskId, status }: { taskId: string; status: string }) {
+const SIGN_OFF = new Set(["approved", "scheduled", "published"]);
+
+export function StatusSelect({
+  taskId,
+  status,
+  canSignOff = true,
+  internal = false,
+}: {
+  taskId: string;
+  status: string;
+  canSignOff?: boolean;
+  /** Internal tasks use To do, In progress, Internal review and Done. */
+  internal?: boolean;
+}) {
   const [pending, start] = useTransition();
   return (
     <select
@@ -13,12 +26,15 @@ export function StatusSelect({ taskId, status }: { taskId: string; status: strin
       onClick={(e) => e.stopPropagation()}
       onChange={(e) => {
         const v = e.target.value;
-        start(async () => void (await setTaskField(taskId, "status", v)));
+        start(async () => {
+          const r = await setTaskField(taskId, "status", v);
+          if (r && "error" in r && r.error) alert(r.error);
+        });
       }}
-      className={`chip cursor-pointer appearance-none border-0 pr-2 outline-none ${statusMeta(status).color}`}
+      className={`chip chip-select cursor-pointer border-0 outline-none ${statusMeta(status).color}`}
     >
-      {STATUSES.map((s) => (
-        <option key={s.value} value={s.value} className="bg-white text-zinc-900">
+      {statusesFor(internal).map((s) => (
+        <option key={s.value} value={s.value} disabled={!canSignOff && SIGN_OFF.has(s.value) && s.value !== status} className="bg-white text-zinc-900">
           {s.label}
         </option>
       ))}

@@ -16,10 +16,13 @@ export type CalTask = {
   title: string;
   status: string;
   priority: string;
-  platform: string | null;
+  platforms: string[];
   content_type: string | null;
   date: string; // yyyy-MM-dd for the chosen field
   client: { id: string; name: string; color: string; logo_key?: string | null } | null;
+  /** Internal & ops task: drawn striped purple, always placed by its deadline. */
+  internal?: boolean;
+  category?: string | null;
 };
 
 export function Calendar({
@@ -119,10 +122,11 @@ export function Calendar({
                   setOver(null);
                   if (!dragId) return;
                   const id = dragId;
+                  const moved = tasks.find((t) => t.id === id);
                   setDragId(null);
                   setOptimistic((o) => ({ ...o, [id]: key }));
                   start(async () => {
-                    const res = await moveTaskDate(id, column, key);
+                    const res = await moveTaskDate(id, moved?.internal ? "deadline" : column, key);
                     if (res && "error" in res) {
                       setOptimistic((o) => {
                         const n = { ...o };
@@ -152,15 +156,26 @@ export function Calendar({
                       draggable={canDrag}
                       onDragStart={() => setDragId(t.id)}
                       onDragEnd={() => setDragId(null)}
-                      title={`${t.client?.name ?? ""} · ${t.title} · ${statusMeta(t.status).label}`}
-                      className="block rounded-md border-l-[3px] bg-zinc-50 px-1.5 py-1 text-[11px] leading-tight hover:bg-zinc-100"
-                      style={{ borderLeftColor: t.client?.color ?? "#999" }}
+                      title={`${t.internal ? `Internal${t.category ? ` · ${t.category}` : ""} · due` : t.client?.name ?? ""} · ${t.title} · ${statusMeta(t.status).label}`}
+                      className={
+                        t.internal
+                          ? "block rounded-md border border-dashed border-violet-400 bg-[repeating-linear-gradient(45deg,#f5f3ff,#f5f3ff_5px,#ede9fe_5px,#ede9fe_10px)] px-1.5 py-1 text-[11px] leading-tight hover:border-violet-600"
+                          : "block rounded-md border-l-[3px] bg-zinc-50 px-1.5 py-1 text-[11px] leading-tight hover:bg-zinc-100"
+                      }
+                      style={t.internal ? undefined : { borderLeftColor: t.client?.color ?? "#999" }}
                     >
-                      <div className="truncate font-medium text-zinc-900">{t.title}</div>
-                      <div className="flex items-center gap-1 truncate text-zinc-500">
+                      <div className="truncate font-medium text-zinc-900">
+                        {t.internal && <span aria-label="Internal">🔒 </span>}
+                        {t.title}
+                      </div>
+                      <div className={`flex items-center gap-1 truncate ${t.internal ? "text-violet-700" : "text-zinc-500"}`}>
                         <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${statusMeta(t.status).color.split(" ")[0]}`} />
-                        {showClient && t.client?.logo_key && <ClientMark client={t.client} size={12} />}
-                        {showClient && t.client ? t.client.name : [t.content_type, t.platform].filter(Boolean).join(" · ")}
+                        {showClient && !t.internal && t.client?.logo_key && <ClientMark client={t.client} size={12} />}
+                        {t.internal
+                          ? t.category ?? "Internal"
+                          : showClient && t.client
+                            ? t.client.name
+                            : [t.content_type, t.platforms.join(" + ")].filter(Boolean).join(" · ")}
                       </div>
                     </Link>
                   ))}

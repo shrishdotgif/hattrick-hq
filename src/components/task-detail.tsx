@@ -1,45 +1,59 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireTeam, getMyClients, getTeam, displayName } from "@/lib/auth";
+import { getFieldConfig } from "@/lib/fields";
+import { TaskFiles } from "@/components/task-files";
 import { loadTask, mergePeople } from "@/lib/task-data";
 import { TaskForm, TitleEditor } from "@/components/task-form";
 import { CommentThread } from "@/components/comment-thread";
 import { AssetGrid } from "@/components/asset-grid";
 import { AssetUploader } from "@/components/asset-uploader";
-import { ClientTag, PriorityBadge, StatusBadge } from "@/components/badges";
+import { InternalTag, ClientTag, PriorityBadge, StatusBadge } from "@/components/badges";
 import { timeAgo } from "@/lib/dates";
+import { canDeleteTask } from "@/lib/permissions";
 import { CopyLinkButton } from "@/components/copy-link-button";
 
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
 export async function TaskDetail({ id, fullPage = false }: { id: string; fullPage?: boolean }) {
   // Everything the pop-up needs is fetched at once rather than in turn.
-  const [me, data, clients, team] = await Promise.all([requireTeam(), loadTask(id), getMyClients(), getTeam()]);
+  const [me, data, clients, team, { options, fields, setups }] = await Promise.all([
+    requireTeam(), loadTask(id), getMyClients(), getTeam(), getFieldConfig(),
+  ]);
   if (!data) notFound();
-  const { task, comments, assets, commentCounts, captions, clientPeople } = data;
+  const { task, comments, assets, commentCounts, captions, clientPeople, files } = data;
   const people = mergePeople(team, clientPeople);
   const byId = new Map(people.map((p) => [p.id, p]));
-  const canDelete = me.app_role !== "member" || task.created_by === me.id;
+  const canDelete = canDeleteTask(me.role, task.created_by, me.id);
+  const canUpload = !!me.role?.upload_files;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-500">
-        <Link href={`/clients/${task.client_id}`} className="hover:underline">
-          {task.client && <ClientTag client={task.client} />}
-        </Link>
+        {task.internal ? (
+          <Link href="/internal" className="hover:underline">
+            <InternalTag category={task.category} />
+          </Link>
+        ) : (
+          <Link href={`/clients/${task.client_id}`} className="hover:underline">
+            {task.client && <ClientTag client={task.client} />}
+          </Link>
+        )}
         <span>/</span>
         <StatusBadge status={task.status} />
         <PriorityBadge priority={task.priority} />
         {task.client_visible && <span className="chip bg-amber-100 text-amber-800">Visible to client</span>}
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {fullPage && <CopyLinkButton path={`/tasks/${task.id}`} />}
-          <a
-            href={`/client-view/${task.client_id}/posts/${task.id}`}
-            className="btn-ghost text-xs"
-            title="See this task exactly as the client sees it"
-          >
-            👁 Client view
-          </a>
-          {task.client_visible && (
+          {!task.internal && (
+            <a
+              href={`/client-view/${task.client_id}/posts/${task.id}`}
+              className="btn-ghost text-xs"
+              title="See this task exactly as the client sees it"
+            >
+              👁 Client view
+            </a>
+          )}
+          {task.client_visible && !task.internal && (
             <CopyLinkButton
               path={`/portal/posts/${task.id}`}
               label="Copy client link"
@@ -48,13 +62,13 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
           )}
         </div>
       </div>
-      <TitleEditor task={task} />
+      <TitleEditor task={task} editable={!!me.role?.edit_tasks} />
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="space-y-6">
           {task.caption && (
             <section className="card p-5">
               <div className="mb-2 flex items-center justify-between">
-                <h2 className="font-semibold">Caption</h2>
+                <h2 className="font-semibold">Copy + caption</h2>
                 {captions.length > 1 && (
                   <details className="relative text-xs text-zinc-500">
                     <summary className="cursor-pointer">{captions.length} versions</summary>
@@ -75,19 +89,32 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
             </section>
           )}
           <section className="card p-5">
-            <h2 className="mb-3 font-semibold">Assets</h2>
+            <h2 className="mb-3 font-semibold">
+              Deliverables{" "}
+              <span className="text-xs font-normal text-zinc-500">· {task.internal ? "for internal review" : "what the client reviews"}</span>
+            </h2>
             <div className="space-y-4">
               <AssetGrid assets={assets} hrefBase={`/tasks/${task.id}/assets/`} commentCounts={commentCounts} />
-              <AssetUploader taskId={task.id} />
+              {canUpload && <AssetUploader taskId={task.id} />}
             </div>
           </section>
+          <TaskFiles taskId={task.id} files={files} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} />
           <section className="card p-5">
             <h2 className="mb-3 font-semibold">Comments</h2>
-            <CommentThread taskId={task.id} comments={comments} people={people} me={me} canChooseVisibility />
+            <CommentThread taskId={task.id} comments={comments} people={people} me={me} canChooseVisibility={!task.internal} canDeleteOthers={!!me.role?.delete_comments} />
           </section>
         </div>
         <aside className="card h-fit p-5">
-          <TaskForm task={task} clients={clients} team={team} canDelete={canDelete} />
+          <TaskForm
+            task={task}
+            clients={clients}
+            team={team}
+            canDelete={canDelete}
+            options={options}
+            fields={fields}
+            setups={setups}
+            perms={me.role}
+          />
         </aside>
       </div>
     </div>

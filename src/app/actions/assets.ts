@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getMe } from "@/lib/auth";
-import { signUpload, storageConfigured, deleteObject } from "@/lib/storage";
+import { headers } from "next/headers";
+import { signUpload, storageConfigured, deleteObject, explainUploadFailure } from "@/lib/storage";
 
 const MAX_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB
 
@@ -18,8 +19,21 @@ export async function requestUpload(input: { taskId: string; filename: string; m
   if (!task) return { error: "Task not found" };
   const safe = input.filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
   const key = `tasks/${input.taskId}/${crypto.randomUUID()}-${safe}`;
-  const url = await signUpload(key, input.mime);
+  const url = await signUpload(key);
   return { url, key };
+}
+
+// The browser hides why an upload was blocked; ask the bucket from the server instead.
+export async function diagnoseUpload(input: { url: string; mime: string }) {
+  const me = await getMe();
+  if (me.kind !== "team") return { message: null };
+  const h = await headers();
+  const origin = h.get("origin") ?? process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "") ?? "";
+  try {
+    return { message: await explainUploadFailure(input.url, origin, input.mime) };
+  } catch {
+    return { message: null };
+  }
 }
 
 export async function finalizeUpload(input: {

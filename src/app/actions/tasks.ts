@@ -8,45 +8,84 @@ import { sendEmail, siteUrl, escapeHtml } from "@/lib/email";
 import { fmtDate } from "@/lib/dates";
 import type { Profile } from "@/lib/types";
 
-/** Email someone when a task is assigned to them (in-app notification is created by the database). */
-async function emailAssignee(taskId: string, assigneeId: string | null | undefined, me: Profile) {
-  if (!assigneeId || assigneeId === me.id) return;
+/** Email people newly added to a task (in-app notifications are created by the database). */
+async function emailAssignees(taskId: string, ids: string[], me: Profile, as: "assignee" | "reviewer" = "assignee") {
+  const people = ids.filter((id) => id && id !== me.id);
+  if (!people.length) return;
   const supabase = await createClient();
-  const [{ data: person }, { data: task }] = await Promise.all([
-    supabase.from("profiles").select("email,full_name").eq("id", assigneeId).single(),
-    supabase.from("tasks").select("title,priority,deadline,publish_date,client:clients(name)").eq("id", taskId).single(),
+  const [{ data: persons }, { data: task }] = await Promise.all([
+    supabase.from("profiles").select("email,full_name").in("id", people),
+    supabase.from("tasks").select("title,priority,deadline,publish_date,category,client:clients(name)").eq("id", taskId).single(),
   ]);
-  if (!person || !task) return;
-  const client = (task.client as unknown as { name: string } | null)?.name ?? "";
+  if (!persons?.length || !task) return;
+  const clientName = (task.client as unknown as { name: string } | null)?.name;
+  const client = clientName ?? "Internal";
   const details = [
-    client && `Client: ${client}`,
+    clientName ? `Client: ${clientName}` : `Internal & ops${task.category ? ` · ${task.category}` : ""}`,
     `Priority: ${task.priority}`,
     task.deadline && `Deadline: ${fmtDate(task.deadline, "EEE d MMM")}`,
     task.publish_date && `Publish: ${fmtDate(task.publish_date, "EEE d MMM")}`,
   ].filter(Boolean) as string[];
-  await sendEmail(
-    [person.email],
-    `New task for you: ${task.title}${client ? ` (${client})` : ""}`,
-    `<p><strong>${escapeHtml(displayName(me))}</strong> assigned you a task:</p>
-     <p style="font-size:16px"><strong>${escapeHtml(task.title)}</strong></p>
-     <p style="color:#555">${details.map(escapeHtml).join("<br>")}</p>
-     <p><a href="${siteUrl(`/tasks/${taskId}`)}">Open in Hattrick HQ</a></p>`,
-  );
+  const verb = as === "reviewer" ? "asked you to review" : "assigned you";
+  for (const person of persons) {
+    await sendEmail(
+      [person.email],
+      `${as === "reviewer" ? "Review" : "New task"} for you: ${task.title}${client ? ` (${client})` : ""}`,
+      `<p><strong>${escapeHtml(displayName(me))}</strong> ${verb} a task:</p>
+       <p style="font-size:16px"><strong>${escapeHtml(task.title)}</strong></p>
+       <p style="color:#555">${details.map(escapeHtml).join("<br>")}</p>
+       <p><a href="${siteUrl(`/tasks/${taskId}`)}">Open in Hattrick HQ</a></p>`,
+    );
+  }
 }
 
 const FIELDS = [
-  "client_id", "title", "description", "status", "priority", "assignee_id", "job_role",
-  "deadline", "delivery_date", "publish_date", "platform", "content_type", "caption",
+  "client_id", "title", "description", "status", "priority", "deadline", "delivery_date", "publish_date",
+  "shoot_date", "content_type", "caption", "campaign", "live_url", "category",
 ] as const;
 
+/** The client picker's value for an internal (no client) task. */
+const INTERNAL = "internal";
+
+const LISTS = ["assignee_ids", "reviewer_ids", "platforms", "sizes", "tags"] as const;
+
+/** A pasted link without https:// still works. */
+function cleanUrl(v: string) {
+  if (!v) return v;
+  return /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`;
+}
+
 function readTask(form: FormData) {
-  const out: Record<string, string | boolean | null> = {};
+  const out: Record<string, unknown> = {};
   for (const f of FIELDS) {
     if (!form.has(f)) continue;
     const v = String(form.get(f) ?? "").trim();
-    out[f] = v === "" ? null : v;
+    out[f] = v === "" ? null : f === "live_url" ? cleanUrl(v) : v;
+  }
+  // Multi-pick fields send one value per pick, plus a marker so "none picked" is saved too.
+  for (const f of LISTS) {
+    if (!form.has(`${f}__present`) && !form.has(f)) continue;
+    out[f] = [...new Set(form.getAll(f).map((v) => String(v).trim()).filter(Boolean))];
+  }
+  if (form.has("custom")) {
+    try {
+      const parsed = JSON.parse(String(form.get("custom")));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) out.custom = parsed;
+    } catch {
+      // ignore a broken value rather than wiping the fields
+    }
   }
   if (form.has("client_visible_present")) out.client_visible = form.get("client_visible") === "on";
+  // "Internal" in the client picker means the task belongs to no client.
+  if ("client_id" in out) {
+    out.internal = out.client_id === INTERNAL;
+    if (out.internal) {
+      out.client_id = null;
+      out.client_visible = false;
+    } else {
+      out.category = null;
+    }
+  }
   return out;
 }
 
@@ -54,14 +93,15 @@ export async function createTask(form: FormData) {
   const me = await getMe();
   const supabase = await createClient();
   const data = readTask(form);
-  if (!data.title || !data.client_id) return { error: "Title and client are required" };
+  if (!data.title || (!data.client_id && !data.internal)) return { error: "Title and client are required" };
   const { data: task, error } = await supabase
     .from("tasks")
     .insert({ ...data, created_by: me.id })
     .select("id")
     .single();
   if (error) return { error: error.message };
-  await emailAssignee(task.id, data.assignee_id as string | null, me);
+  await emailAssignees(task.id, (data.assignee_ids as string[] | undefined) ?? [], me);
+  await emailAssignees(task.id, (data.reviewer_ids as string[] | undefined) ?? [], me, "reviewer");
   revalidatePath("/", "layout");
   redirect(`/tasks/${task.id}`);
 }
@@ -71,22 +111,21 @@ export async function updateTask(id: string, form: FormData) {
   const supabase = await createClient();
   const data = readTask(form);
   if ("title" in data && !data.title) return { error: "Title is required" };
-  const { data: before } = await supabase.from("tasks").select("assignee_id").eq("id", id).single();
+  const { data: before } = await supabase.from("tasks").select("assignee_ids,reviewer_ids").eq("id", id).single();
   const { error } = await supabase.from("tasks").update(data).eq("id", id);
   if (error) return { error: error.message };
-  if ("assignee_id" in data && data.assignee_id !== before?.assignee_id) {
-    await emailAssignee(id, data.assignee_id as string | null, me);
-  }
+  const added = (key: "assignee_ids" | "reviewer_ids") =>
+    ((data[key] as string[] | undefined) ?? []).filter((x) => !(before?.[key] as string[] | undefined)?.includes(x));
+  if ("assignee_ids" in data) await emailAssignees(id, added("assignee_ids"), me);
+  if ("reviewer_ids" in data) await emailAssignees(id, added("reviewer_ids"), me, "reviewer");
   revalidatePath("/", "layout");
   return { ok: true };
 }
 
-export async function setTaskField(id: string, field: "status" | "priority" | "assignee_id", value: string | null) {
-  const me = await getMe();
+export async function setTaskField(id: string, field: "status" | "priority", value: string | null) {
   const supabase = await createClient();
   const { error } = await supabase.from("tasks").update({ [field]: value || null }).eq("id", id);
   if (error) return { error: error.message };
-  if (field === "assignee_id") await emailAssignee(id, value, me);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -101,8 +140,9 @@ export async function moveTaskDate(id: string, field: "publish_date" | "delivery
 
 export async function deleteTask(id: string) {
   const supabase = await createClient();
-  const { error } = await supabase.from("tasks").delete().eq("id", id);
+  const { error, count } = await supabase.from("tasks").delete({ count: "exact" }).eq("id", id);
   if (error) return { error: error.message };
+  if (!count) return { error: "Your role can't delete this task" };
   revalidatePath("/", "layout");
   redirect("/tasks");
 }

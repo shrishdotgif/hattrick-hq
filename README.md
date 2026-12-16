@@ -22,9 +22,8 @@ You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) a
 ### 1. Supabase (database and login)
 
 1. Create a project at [supabase.com](https://supabase.com). Pick the region closest to the team (for India, choose **Mumbai**).
-2. Open **SQL Editor**, paste the contents of [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) and click **Run**. It's safe to run again, for example after an update or if an earlier run stopped partway.
-   Then run each later file in `supabase/migrations/` in order (`0002_…`, `0003_…`) the same way. Each one is safe to run again.
-3. In the SQL editor, invite yourself as the first admin:
+2. Open **SQL Editor** and run each file in [`supabase/migrations`](supabase/migrations) in order (`0001_init.sql`, then `0002…`, `0003…`, `0004_roles_permissions.sql`, `0005_task_fields.sql`, `0006_internal_tasks.sql`, `0007_client_fields.sql`, `0008_client_details.sql`): paste its contents and click **Run**. Each is safe to run again, for example after an update or if an earlier run stopped partway.
+3. In the SQL editor, invite yourself as the first admin (you'll get the Admin role when you first sign in):
    ```sql
    insert into public.invites (email, app_role) values ('you@hattrick.in', 'admin');
    ```
@@ -49,12 +48,14 @@ You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) a
      {
        "AllowedOrigins": ["https://hq.yourdomain.com"],
        "AllowedMethods": ["GET", "PUT", "HEAD"],
-       "AllowedHeaders": ["*"],
+       "AllowedHeaders": ["content-type"],
        "MaxAgeSeconds": 3600
      }
    ]
    ```
-   If you also use the app on its `*.vercel.app` address, add that address to `AllowedOrigins` too, or uploads from there will fail.
+   If you also use the app on its `*.vercel.app` address, add that address to `AllowedOrigins` too, or uploads from there will fail. Write each origin exactly as it appears in the browser's address bar, with no slash at the end.
+
+   For `S3_ENDPOINT`, use only `https://<account-id>.r2.cloudflarestorage.com` (the app also copes if the bucket name is left on the end). If an upload is blocked, the error under the uploader now says which of these settings is wrong.
 
 Files upload straight from the browser to R2, so large videos don't pass through the server. They're served through short-lived signed links, and only to people who can see the task.
 

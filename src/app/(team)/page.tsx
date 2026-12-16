@@ -64,7 +64,7 @@ export default async function Home() {
                   <div className="truncate text-sm font-medium">{t.title}</div>
                   <div className="flex items-center gap-1.5 text-xs text-zinc-500">
                     {t.client && <ClientMark client={t.client} size={t.client.logo_key ? 14 : 10} />}
-                    {t.client?.name} {t.platform && `· ${t.platform}`}
+                    {t.client?.name} {t.platforms?.length > 0 && `· ${t.platforms.join(" + ")}`}
                   </div>
                 </div>
                 <StatusBadge status={t.status} />

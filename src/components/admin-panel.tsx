@@ -2,14 +2,20 @@
 
 import { useState, useTransition } from "react";
 import {
-  createClientAccount, deleteInvite, inviteUser, removeUser, setMembership, updateClientAccount, updateProfile,
+  createClientAccount, createRole, deleteInvite, deleteRole, inviteUser, removeUser, renameRole, resendInvite,
+  setMembership, setPersonRole, setRolePermission, updateClientAccount, updateInvite,
 } from "@/app/actions/admin";
-import { CLIENT_COLORS, JOB_ROLES } from "@/lib/constants";
-import type { Client, Profile } from "@/lib/types";
+import { CLIENT_COLORS } from "@/lib/constants";
+import {
+  DELETE_SCOPES, PERMISSION_GROUPS, isAdminRole, roleSummary, type DeleteScope, type Role,
+} from "@/lib/permissions";
+import type { Client, Profile, TaskField, TaskOption } from "@/lib/types";
 import { Avatar, ClientDot, ClientMark } from "./badges";
 import { EditClientButton } from "./edit-client-button";
+import { FieldsAdmin } from "./fields-admin";
 
-type Invite = { email: string; kind: string; app_role: string; job_role: string | null; client_ids: string[] };
+type Invite = { email: string; kind: string; role_id?: string | null; job_role: string | null; client_ids: string[] };
+type Tab = "people" | "clients" | "roles" | "fields" | "invite";
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -23,160 +29,197 @@ function useAction() {
         after?.();
       }
     });
-  return { pending, error, run };
+  return { pending, error, setError, run };
 }
 
+const NEEDS_MIGRATION_NOTE =
+  "Roles need a one-time database update before they can be edited: run supabase/migrations/0004_roles_permissions.sql in the Supabase SQL Editor.";
+
 export function AdminPanel({
-  meId,
+  me,
   clients,
   people,
   members,
   invites,
+  roles,
+  options = [],
+  fields = [],
 }: {
-  meId: string;
+  me: Profile;
   clients: Client[];
   people: Profile[];
   members: { client_id: string; user_id: string }[];
   invites: Invite[];
+  roles: Role[];
+  options?: TaskOption[];
+  fields?: TaskField[];
 }) {
-  const [tab, setTab] = useState<"people" | "clients" | "invite">("people");
+  const perms = me.role;
+  const tabs = [
+    perms?.manage_team && (["people", `People (${people.length})`] as const),
+    perms?.manage_clients && (["clients", `Clients (${clients.filter((c) => !c.archived).length})`] as const),
+    perms?.manage_roles && (["roles", `Roles (${roles.length})`] as const),
+    perms?.manage_fields && (["fields", "Task fields"] as const),
+    perms?.manage_team && (["invite", `Invite${invites.length ? ` (${invites.length} pending)` : ""}`] as const),
+  ].filter(Boolean) as (readonly [Tab, string])[];
+  const [tab, setTab] = useState<Tab>(tabs[0]?.[0] ?? "people");
   const active = clients.filter((c) => !c.archived);
   const isMember = (c: string, u: string) => members.some((m) => m.client_id === c && m.user_id === u);
+  const roleById = new Map(roles.map((r) => [r.id, r]));
+  const migrated = roles.length > 0;
 
   return (
     <div className="space-y-5 pt-3">
-      <div className="flex w-fit gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
-        {(
-          [
-            ["people", `People (${people.length})`],
-            ["clients", `Clients (${active.length})`],
-            ["invite", `Invite${invites.length ? ` (${invites.length} pending)` : ""}`],
-          ] as const
-        ).map(([k, label]) => (
+      <div className="flex w-fit flex-wrap gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
+        {tabs.map(([k, label]) => (
           <button key={k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1.5 font-medium ${tab === k ? "bg-white shadow-sm" : "text-zinc-500"}`}>
             {label}
           </button>
         ))}
       </div>
-      {tab === "people" && <People meId={meId} people={people} clients={active} isMember={isMember} />}
+      {!migrated && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{NEEDS_MIGRATION_NOTE}</p>}
+      {tab === "people" && <People me={me} people={people} clients={active} isMember={isMember} roles={roles} roleById={roleById} />}
       {tab === "clients" && <Clients clients={clients} people={people} isMember={isMember} />}
-      {tab === "invite" && <InviteForm clients={active} invites={invites} />}
+      {tab === "roles" && migrated && <Roles roles={roles} people={people} invites={invites} />}
+      {tab === "fields" && <FieldsAdmin options={options.filter((o) => !o.client_id)} fields={fields.filter((f) => !f.client_id)} />}
+      {tab === "invite" && <InviteTab me={me} clients={active} invites={invites} roles={roles} roleById={roleById} />}
     </div>
   );
 }
 
+// ---------------------------------------------------------------------------
+// People
+// ---------------------------------------------------------------------------
+
 function People({
-  meId,
+  me,
   people,
   clients,
   isMember,
+  roles,
+  roleById,
 }: {
-  meId: string;
+  me: Profile;
   people: Profile[];
   clients: Client[];
   isMember: (c: string, u: string) => boolean;
+  roles: Role[];
+  roleById: Map<string, Role>;
 }) {
   const { pending, error, run } = useAction();
+  const meIsAdmin = isAdminRole(me.role);
+  const adminCount = people.filter((p) => p.kind === "team" && isAdminRole(roleById.get(p.role_id ?? ""))).length;
   return (
     <div className="space-y-2">
+      <p className="text-sm text-zinc-500">A person&apos;s role decides what they can see and do. Change it any time; it applies on their next click.</p>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[720px] text-sm">
           <thead>
             <tr className="border-b border-zinc-200 text-left text-xs uppercase tracking-wide text-zinc-500">
-              <th className="px-4 py-2.5">Person</th>
-              <th className="px-3 py-2.5">Access</th>
-              <th className="px-3 py-2.5">Role</th>
-              <th className="px-3 py-2.5">Clients they can see</th>
+              <th className="px-4 py-2.5 font-medium">Person</th>
+              <th className="px-3 py-2.5 font-medium">Role</th>
+              <th className="px-3 py-2.5 font-medium">Clients they can see</th>
               <th />
             </tr>
           </thead>
           <tbody>
-            {people.map((p) => (
-              <tr key={p.id} className="border-b border-zinc-100 align-top last:border-0">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <Avatar profile={p} size={28} />
-                    <div>
-                      <div className="font-medium">{p.full_name || p.email}</div>
-                      <div className="text-xs text-zinc-500">{p.email}</div>
+            {people.map((p) => {
+              const role = roleById.get(p.role_id ?? "");
+              const isAdmin = isAdminRole(role);
+              const lockedForMe = !meIsAdmin && isAdmin;
+              const lastAdmin = isAdmin && adminCount <= 1;
+              return (
+                <tr key={p.id} className="border-b border-zinc-100 align-top last:border-0">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <Avatar profile={p} size={30} />
+                      <div>
+                        <div className="font-medium">
+                          {p.full_name || p.email}
+                          {p.id === me.id && <span className="font-normal text-zinc-400"> (you)</span>}
+                        </div>
+                        <div className="text-xs text-zinc-500">{p.email}</div>
+                      </div>
                     </div>
-                  </div>
-                </td>
-                <td className="px-3 py-3">
-                  {p.kind === "client" ? (
-                    <span className="chip bg-amber-100 text-amber-800">Client</span>
-                  ) : (
-                    <select
-                      disabled={pending}
-                      value={p.app_role}
-                      onChange={(e) => run(() => updateProfile(p.id, { app_role: e.target.value }))}
-                      className="input !w-auto !py-1 text-xs"
-                    >
-                      <option value="admin">Admin (all clients)</option>
-                      <option value="manager">Manager</option>
-                      <option value="member">Member</option>
-                    </select>
-                  )}
-                </td>
-                <td className="px-3 py-3">
-                  {p.kind === "team" && (
-                    <select
-                      disabled={pending}
-                      value={p.job_role ?? ""}
-                      onChange={(e) => run(() => updateProfile(p.id, { job_role: e.target.value || null }))}
-                      className="input !w-auto !py-1 text-xs"
-                    >
-                      <option value="">—</option>
-                      {JOB_ROLES.map((r) => (
-                        <option key={r}>{r}</option>
-                      ))}
-                    </select>
-                  )}
-                </td>
-                <td className="px-3 py-3">
-                  {p.app_role === "admin" && p.kind === "team" ? (
-                    <span className="text-xs text-zinc-500">All clients</span>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {clients.map((c) => {
-                        const on = isMember(c.id, p.id);
-                        return (
-                          <button
-                            key={c.id}
-                            disabled={pending}
-                            onClick={() => run(() => setMembership(c.id, p.id, !on))}
-                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${
-                              on ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-200 text-zinc-500 hover:border-zinc-400"
-                            }`}
-                          >
-                            <ClientDot color={c.color} className="!h-2 !w-2" />
-                            {c.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </td>
-                <td className="px-3 py-3 text-right">
-                  {p.id !== meId && (
-                    <button
-                      disabled={pending}
-                      className="text-xs text-zinc-400 hover:text-red-600"
-                      onClick={() => confirm(`Remove ${p.email} from every client?`) && run(() => removeUser(p.id))}
-                    >
-                      Revoke all
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td className="px-3 py-3">
+                    {p.kind === "client" ? (
+                      <span className="chip bg-amber-100 text-amber-800">Client</span>
+                    ) : roles.length ? (
+                      <>
+                        <select
+                          aria-label={`Role for ${p.full_name || p.email}`}
+                          disabled={pending || lockedForMe}
+                          value={p.role_id ?? ""}
+                          onChange={(e) => run(() => setPersonRole(p.id, e.target.value))}
+                          className="input !w-auto !py-1.5 text-sm"
+                        >
+                          {!p.role_id && <option value="">—</option>}
+                          {roles.map((r) => (
+                            <option key={r.id} value={r.id} disabled={isAdminRole(r) && !meIsAdmin}>
+                              {r.name}
+                            </option>
+                          ))}
+                        </select>
+                        {lastAdmin && p.id === me.id && (
+                          <p className="mt-1.5 max-w-56 text-xs text-amber-700">
+                            You&apos;re the only Admin. Make someone else Admin before changing your own role.
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-zinc-600">{p.job_role ?? p.app_role}</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-3">
+                    {role?.all_clients && p.kind === "team" ? (
+                      <span className="text-xs text-zinc-500">All clients</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {clients.map((c) => {
+                          const on = isMember(c.id, p.id);
+                          return (
+                            <button
+                              key={c.id}
+                              disabled={pending}
+                              onClick={() => run(() => setMembership(c.id, p.id, !on))}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${
+                                on ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-200 text-zinc-500 hover:border-zinc-400"
+                              }`}
+                            >
+                              <ClientDot color={c.color} className="!h-2 !w-2" />
+                              {c.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-3 py-3 text-right">
+                    {p.id !== me.id && (
+                      <button
+                        disabled={pending}
+                        className="text-xs text-zinc-400 hover:text-red-600"
+                        onClick={() => confirm(`Remove ${p.email} from every client?`) && run(() => removeUser(p.id))}
+                      >
+                        Revoke all
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Clients
+// ---------------------------------------------------------------------------
 
 function Clients({
   clients,
@@ -259,7 +302,7 @@ function Clients({
                 </div>
               )}
               <div className="mt-3 text-xs text-zinc-500">
-                {team.length === 0 ? "Nobody assigned yet (admins still see it)." : team.map((p) => p.full_name || p.email).join(", ")}
+                {team.length === 0 ? "Nobody assigned yet." : team.map((p) => p.full_name || p.email).join(", ")}
               </div>
             </div>
           );
@@ -269,106 +312,581 @@ function Clients({
   );
 }
 
-function InviteForm({ clients, invites }: { clients: Client[]; invites: Invite[] }) {
+// ---------------------------------------------------------------------------
+// Roles
+// ---------------------------------------------------------------------------
+
+function Roles({ roles, people, invites }: { roles: Role[]; people: Profile[]; invites: Invite[] }) {
   const { pending, error, run } = useAction();
-  const [kind, setKind] = useState<"team" | "client">("team");
-  const [done, setDone] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [copyFrom, setCopyFrom] = useState(roles.find((r) => r.builtin === "member")?.id ?? roles[0]?.id ?? "");
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState<Role | null>(null);
+  const peopleOn = (r: Role) => people.filter((p) => p.kind === "team" && p.role_id === r.id).length;
+  const invitesOn = (r: Role) => invites.filter((i) => i.role_id === r.id).length;
+
+  const copyName = (base: string) => {
+    let n = `${base} copy`;
+    for (let i = 2; roles.some((r) => r.name.toLowerCase() === n.toLowerCase()); i++) n = `${base} copy ${i}`;
+    return n.slice(0, 40);
+  };
+
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <p className="max-w-2xl text-sm text-zinc-500">
+          Each person has one role, and the role decides what they can see and do. A change here applies to everyone with that role. Admin always has everything, so nobody gets locked out.
+        </p>
+        {!adding && (
+          <button className="btn" onClick={() => setAdding(true)}>
+            + New role
+          </button>
+        )}
+      </div>
+      {adding && (
+        <form
+          className="card flex flex-wrap items-end gap-3 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => createRole(newName, copyFrom), () => {
+              setAdding(false);
+              setNewName("");
+            });
+          }}
+        >
+          <div className="min-w-52 flex-1">
+            <label className="label" htmlFor="new-role-name">Role name</label>
+            <input id="new-role-name" value={newName} onChange={(e) => setNewName(e.target.value)} required maxLength={40} autoFocus placeholder="e.g. Motion designer" className="input" />
+          </div>
+          <div className="min-w-52">
+            <label className="label" htmlFor="new-role-copy">Start with the same access as</label>
+            <select id="new-role-copy" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} className="input">
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>{r.name}</option>
+              ))}
+            </select>
+          </div>
+          <button disabled={pending} className="btn">Add role</button>
+          <button type="button" className="btn-secondary" onClick={() => setAdding(false)}>Cancel</button>
+        </form>
+      )}
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <div className="card overflow-x-auto">
+        <table className="w-full text-sm" style={{ minWidth: 300 + roles.length * 150 }}>
+          <thead>
+            <tr className="border-b border-zinc-200">
+              <th className="w-72 px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-zinc-500">What they can do</th>
+              {roles.map((r) => {
+                const n = peopleOn(r);
+                return (
+                  <th key={r.id} className="px-2 py-3 text-center align-top font-normal">
+                    {renaming?.id === r.id ? (
+                      <form
+                        className="mx-auto flex max-w-40 flex-col gap-1"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          run(() => renameRole(r.id, renaming.name), () => setRenaming(null));
+                        }}
+                      >
+                        <input
+                          aria-label={`New name for ${r.name}`}
+                          value={renaming.name}
+                          onChange={(e) => setRenaming({ id: r.id, name: e.target.value })}
+                          onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
+                          maxLength={40}
+                          autoFocus
+                          className="input !py-1 text-center text-sm"
+                        />
+                        <div className="flex justify-center gap-1">
+                          <button disabled={pending} className="btn !px-2 !py-1 text-xs">Save</button>
+                          <button type="button" className="btn-ghost !px-2 !py-1 text-xs" onClick={() => setRenaming(null)}>Cancel</button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="flex flex-col items-center gap-0.5">
+                        <div className="flex items-center gap-1 font-semibold text-zinc-900">
+                          {r.name}
+                          {isAdminRole(r) && <LockIcon />}
+                        </div>
+                        <div className="text-xs text-zinc-500">{n === 1 ? "1 person" : `${n} people`}</div>
+                        <div className="mt-1 flex gap-0.5 text-xs">
+                          {!isAdminRole(r) && (
+                            <button disabled={pending} className="rounded px-1.5 py-1 text-zinc-600 hover:bg-zinc-100" onClick={() => setRenaming({ id: r.id, name: r.name })}>
+                              Rename
+                            </button>
+                          )}
+                          <button disabled={pending} className="rounded px-1.5 py-1 text-zinc-600 hover:bg-zinc-100" onClick={() => run(() => createRole(copyName(r.name), r.id))}>
+                            Copy
+                          </button>
+                          {!isAdminRole(r) && roles.length > 1 && (
+                            <button disabled={pending} className="rounded px-1.5 py-1 text-red-700 hover:bg-red-50" onClick={() => setDeleting(r)}>
+                              Delete
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {PERMISSION_GROUPS.map((g) => (
+              <PermissionGroup key={g.title} group={g} roles={roles} pending={pending} run={run} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {deleting && (
+        <DeleteRoleDialog
+          role={deleting}
+          roles={roles}
+          people={peopleOn(deleting)}
+          invites={invitesOn(deleting)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function PermissionGroup({
+  group,
+  roles,
+  pending,
+  run,
+}: {
+  group: (typeof PERMISSION_GROUPS)[number];
+  roles: Role[];
+  pending: boolean;
+  run: ReturnType<typeof useAction>["run"];
+}) {
+  return (
+    <>
+      <tr className="border-b border-zinc-100 bg-zinc-50">
+        <td colSpan={roles.length + 1} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+          {group.title}
+        </td>
+      </tr>
+      {group.rows.map((row) => (
+        <tr key={row.key} className="border-b border-zinc-100 last:border-0">
+          <td className="px-4 py-2.5">
+            <div className="font-medium text-zinc-900">{row.label}</div>
+            {row.hint && <div className="text-xs text-zinc-500">{row.hint}</div>}
+          </td>
+          {roles.map((r) => {
+            const locked = isAdminRole(r);
+            const label = `${row.label} for ${r.name}`;
+            return (
+              <td key={r.id} className="px-2 py-2 text-center">
+                {row.kind === "bool" && (
+                  <input
+                    type="checkbox"
+                    aria-label={label}
+                    checked={!!r[row.key]}
+                    disabled={locked || pending}
+                    onChange={(e) => run(() => setRolePermission(r.id, row.key, e.target.checked))}
+                    className="h-[18px] w-[18px] cursor-pointer accent-zinc-900 disabled:cursor-default"
+                  />
+                )}
+                {row.kind === "clients" && (
+                  <select
+                    aria-label={label}
+                    value={r.all_clients ? "all" : "assigned"}
+                    disabled={locked || pending}
+                    onChange={(e) => run(() => setRolePermission(r.id, "all_clients", e.target.value === "all"))}
+                    className="input !w-auto !py-1 text-xs"
+                  >
+                    <option value="all">All clients</option>
+                    <option value="assigned">Assigned only</option>
+                  </select>
+                )}
+                {row.kind === "delete" && (
+                  <select
+                    aria-label={label}
+                    value={r.delete_tasks}
+                    disabled={locked || pending}
+                    onChange={(e) => run(() => setRolePermission(r.id, "delete_tasks", e.target.value as DeleteScope))}
+                    className="input !w-auto !py-1 text-xs"
+                  >
+                    {DELETE_SCOPES.map((d) => (
+                      <option key={d.value} value={d.value}>{d.label}</option>
+                    ))}
+                  </select>
+                )}
+              </td>
+            );
+          })}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg role="img" aria-label="Locked: Admin always has everything" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth="2">
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
+function DeleteRoleDialog({
+  role,
+  roles,
+  people,
+  invites,
+  onClose,
+}: {
+  role: Role;
+  roles: Role[];
+  people: number;
+  invites: number;
+  onClose: () => void;
+}) {
+  const { pending, error, run } = useAction();
+  const targets = roles.filter((r) => r.id !== role.id);
+  const [moveTo, setMoveTo] = useState(targets.find((r) => r.builtin === "member")?.id ?? targets[0]?.id ?? "");
+  const total = people + invites;
+  const who = [people && (people === 1 ? "1 person" : `${people} people`), invites && (invites === 1 ? "1 pending invite" : `${invites} pending invites`)]
+    .filter(Boolean)
+    .join(" and ");
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/40 p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-role-title"
+        className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id="delete-role-title" className="text-lg font-semibold">Delete the {role.name} role?</h2>
+        <p className="text-sm leading-relaxed text-zinc-600">
+          {total ? `${who} ${total === 1 ? "has" : "have"} this role. Pick the role they move to. ` : "Nobody has this role right now. "}
+          Tasks that ask for a {role.name} switch to the new role too.
+        </p>
+        <div>
+          <label className="label" htmlFor="move-to">Move them to</label>
+          <select id="move-to" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className="input">
+            {targets.map((r) => (
+              <option key={r.id} value={r.id}>{r.name}</option>
+            ))}
+          </select>
+        </div>
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button className="btn-secondary" onClick={onClose}>Keep it</button>
+          <button
+            disabled={pending || !moveTo}
+            className="inline-flex items-center rounded-lg bg-red-700 px-3 py-2 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
+            onClick={() => run(() => deleteRole(role.id, moveTo), onClose)}
+          >
+            {total ? `Move ${total} and delete` : "Delete role"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Invite
+// ---------------------------------------------------------------------------
+
+function InviteTab({
+  me,
+  clients,
+  invites,
+  roles,
+  roleById,
+}: {
+  me: Profile;
+  clients: Client[];
+  invites: Invite[];
+  roles: Role[];
+  roleById: Map<string, Role>;
+}) {
+  const { pending, error, run } = useAction();
+  const meIsAdmin = isAdminRole(me.role);
+  const offered = roles.filter((r) => meIsAdmin || !isAdminRole(r));
+  const defaultRole = offered.find((r) => r.builtin === "member")?.id ?? offered[0]?.id ?? "";
+  const [kind, setKind] = useState<"team" | "client">("team");
+  const [email, setEmail] = useState("");
+  const [roleId, setRoleId] = useState(defaultRole);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [copyFrom, setCopyFrom] = useState(defaultRole);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [done, setDone] = useState<string | null>(null);
+  const role = roleById.get(roleId);
+  const allClients = kind === "team" && !creating && !!role?.all_clients;
+  const canCreate = !!me.role?.manage_roles && roles.length > 0;
+
+  const toggle = (id: string) =>
+    setPicked((cur) => (kind === "client" ? [id] : cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <form
-        className="card space-y-4 p-5"
+        className="card space-y-5 p-6"
         onSubmit={(e) => {
           e.preventDefault();
-          const form = e.currentTarget;
-          const f = new FormData(form);
+          const f = new FormData();
+          f.set("email", email);
+          f.set("kind", kind);
+          if (kind === "team") {
+            if (creating) {
+              f.set("new_role_name", newName);
+              f.set("copy_from", copyFrom);
+            } else f.set("role_id", roleId);
+          }
+          if (!allClients) picked.forEach((id) => f.append("client_ids", id));
           run(() => inviteUser(f), () => {
-            setDone(String(f.get("email")));
-            form.reset();
+            setDone(email);
+            setEmail("");
+            setPicked([]);
+            setCreating(false);
+            setNewName("");
           });
         }}
       >
-        <h2 className="font-semibold">Invite someone</h2>
-        <div className="flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
-          {(["team", "client"] as const).map((k) => (
-            <button
-              type="button"
-              key={k}
-              onClick={() => setKind(k)}
-              className={`flex-1 rounded-md px-3 py-1.5 font-medium ${kind === k ? "bg-white shadow-sm" : "text-zinc-500"}`}
-            >
-              {k === "team" ? "Hattrick team member" : "Client"}
-            </button>
-          ))}
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold">Invite someone</h2>
+          <div className="flex gap-0.5 rounded-lg bg-zinc-100 p-0.5 text-sm">
+            {(["team", "client"] as const).map((k) => (
+              <button
+                type="button"
+                key={k}
+                onClick={() => {
+                  setKind(k);
+                  setPicked([]);
+                }}
+                className={`rounded-md px-3 py-1 font-medium ${kind === k ? "bg-white shadow-sm" : "text-zinc-500"}`}
+              >
+                {k === "team" ? "Team" : "Client"}
+              </button>
+            ))}
+          </div>
         </div>
-        <input type="hidden" name="kind" value={kind} />
         <div>
-          <label className="label">Email</label>
-          <input name="email" type="email" required className="input" placeholder={kind === "team" ? "name@hattrick…" : "name@client.com"} />
-          <p className="mt-1 text-xs text-zinc-500">
+          <label className="label" htmlFor="invite-email">Email</label>
+          <input id="invite-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="input" placeholder={kind === "team" ? "name@hattrick…" : "name@client.com"} />
+          <p className="mt-1.5 text-xs text-zinc-500">
             {kind === "team" ? "They sign in with Google using this email." : "They sign in with a link sent to this email."}
           </p>
         </div>
         {kind === "team" && (
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">Access</label>
-              <select name="app_role" className="input" defaultValue="member">
-                <option value="member">Member</option>
-                <option value="manager">Manager</option>
-                <option value="admin">Admin (all clients)</option>
-              </select>
+          <div>
+            <div className="mb-1 flex items-baseline justify-between">
+              <label className="label !mb-0" htmlFor={creating ? "invite-new-role" : "invite-role"}>Role</label>
+              {canCreate && (
+                <button type="button" className="text-xs text-zinc-600 underline underline-offset-2 hover:text-zinc-900" onClick={() => setCreating((c) => !c)}>
+                  {creating ? "Pick an existing role" : "+ New role"}
+                </button>
+              )}
             </div>
-            <div>
-              <label className="label">Role</label>
-              <select name="job_role" className="input">
-                <option value="">—</option>
-                {JOB_ROLES.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </div>
+            {creating ? (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    id="invite-new-role"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    required
+                    maxLength={40}
+                    autoFocus
+                    placeholder="e.g. Motion designer"
+                    className="input min-w-0 flex-1 basis-44"
+                  />
+                  <select aria-label="Start with the same access as" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} className="input min-w-0 flex-1 basis-44">
+                    {offered.map((r) => (
+                      <option key={r.id} value={r.id}>Same access as {r.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <p className="mt-1.5 text-xs text-zinc-500">Fine-tune its access later on the Roles tab.</p>
+              </>
+            ) : roles.length ? (
+              <>
+                <select id="invite-role" value={roleId} onChange={(e) => setRoleId(e.target.value)} className="input">
+                  {offered.map((r) => (
+                    <option key={r.id} value={r.id}>{r.name}</option>
+                  ))}
+                </select>
+                {role && <p className="mt-1.5 text-xs text-zinc-500">{roleSummary(role)}</p>}
+              </>
+            ) : (
+              <p className="text-xs text-amber-700">{NEEDS_MIGRATION_NOTE}</p>
+            )}
           </div>
         )}
         <div>
-          <label className="label">{kind === "team" ? "Clients they work on" : "Their company"}</label>
-          <div className="flex flex-wrap gap-2">
-            {clients.map((c) => (
-              <label key={c.id} className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-2.5 py-1 text-xs">
-                <input type={kind === "client" ? "radio" : "checkbox"} name="client_ids" value={c.id} />
-                <ClientDot color={c.color} className="!h-2 !w-2" />
-                {c.name}
-              </label>
-            ))}
-            {clients.length === 0 && <span className="text-xs text-zinc-400">Add a client first.</span>}
-          </div>
+          <div className="label">{kind === "team" ? "Clients" : "Their company"}</div>
+          {allClients ? (
+            <p className="text-xs text-zinc-500">This role sees every client, so there&apos;s nothing to pick.</p>
+          ) : (
+            <ClientPills clients={clients} picked={picked} onToggle={toggle} />
+          )}
         </div>
-        <div className="flex items-center gap-3">
-          <button disabled={pending} className="btn">
-            Send invite
-          </button>
+        <div className="flex items-center gap-3 border-t border-zinc-100 pt-5">
+          <button disabled={pending || (kind === "team" && !roles.length)} className="btn">Send invite</button>
           {done && !error && <span className="text-sm text-emerald-600">Invited {done}</span>}
           {error && <span className="text-sm text-red-600">{error}</span>}
         </div>
       </form>
-      <div className="card p-5">
-        <h2 className="mb-3 font-semibold">Pending invites</h2>
-        {invites.length === 0 && <p className="text-sm text-zinc-400">None.</p>}
-        <div className="divide-y divide-zinc-100">
-          {invites.map((i) => (
-            <div key={i.email} className="flex items-center gap-2 py-2 text-sm">
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{i.email}</div>
-                <div className="text-xs text-zinc-500">
-                  {i.kind === "client" ? "Client" : `${i.app_role}${i.job_role ? ` · ${i.job_role}` : ""}`} ·{" "}
-                  {i.client_ids.map((id) => clients.find((c) => c.id === id)?.name).filter(Boolean).join(", ") || "no clients"}
+      <PendingInvites invites={invites} clients={clients} roles={offered} roleById={roleById} />
+    </div>
+  );
+}
+
+function ClientPills({ clients, picked, onToggle }: { clients: Client[]; picked: string[]; onToggle: (id: string) => void }) {
+  if (!clients.length) return <span className="text-xs text-zinc-400">Add a client first.</span>;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {clients.map((c) => {
+        const on = picked.includes(c.id);
+        return (
+          <button
+            type="button"
+            key={c.id}
+            aria-pressed={on}
+            onClick={() => onToggle(c.id)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
+              on ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-200 text-zinc-600 hover:border-zinc-400"
+            }`}
+          >
+            <ClientDot color={c.color} className="!h-2 !w-2" />
+            {c.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function PendingInvites({
+  invites,
+  clients,
+  roles,
+  roleById,
+}: {
+  invites: Invite[];
+  clients: Client[];
+  roles: Role[];
+  roleById: Map<string, Role>;
+}) {
+  const { pending, error, run } = useAction();
+  const [editing, setEditing] = useState<{ email: string; role_id: string; client_ids: string[] } | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const clientNames = (ids: string[]) => ids.map((id) => clients.find((c) => c.id === id)?.name).filter(Boolean).join(", ");
+  return (
+    <div className="card p-6">
+      <h2 className="mb-3 text-base font-semibold">Pending invites</h2>
+      {invites.length === 0 && <p className="text-sm text-zinc-400">None.</p>}
+      {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
+      <div>
+        {invites.map((i) => {
+          const role = roleById.get(i.role_id ?? "");
+          const isEditing = editing?.email === i.email;
+          return (
+            <div key={i.email} className="border-t border-zinc-100 py-3 first:border-0">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium">{i.email}</div>
+                  <div className="text-xs text-zinc-500">
+                    {i.kind === "client" ? "Client" : role?.name ?? i.job_role ?? "Team"}
+                    {" · "}
+                    {role?.all_clients && i.kind === "team" ? "All clients" : clientNames(i.client_ids) || "no clients"}
+                    {sent === i.email && <span className="text-emerald-600"> · Sent again</span>}
+                  </div>
                 </div>
+                {!isEditing && (
+                  <>
+                    {i.kind === "team" && roles.length > 0 && (
+                      <button
+                        disabled={pending}
+                        className="btn-secondary !px-2.5 !py-1 text-xs"
+                        onClick={() => setEditing({ email: i.email, role_id: i.role_id ?? roles[0].id, client_ids: i.client_ids })}
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <details className="relative">
+                      <summary aria-label={`More actions for ${i.email}`} className="cursor-pointer list-none rounded-md px-2 py-1 text-zinc-500 hover:bg-zinc-100">
+                        ⋯
+                      </summary>
+                      <div className="absolute right-0 z-20 mt-1 w-36 rounded-lg border border-zinc-200 bg-white py-1 text-sm shadow-lg">
+                        <button
+                          disabled={pending}
+                          className="block w-full px-3 py-1.5 text-left hover:bg-zinc-50"
+                          onClick={(e) => {
+                            (e.currentTarget.closest("details") as HTMLDetailsElement).open = false;
+                            run(() => resendInvite(i.email), () => setSent(i.email));
+                          }}
+                        >
+                          Resend email
+                        </button>
+                        <button
+                          disabled={pending}
+                          className="block w-full px-3 py-1.5 text-left text-red-700 hover:bg-red-50"
+                          onClick={() => confirm(`Cancel the invite for ${i.email}?`) && run(() => deleteInvite(i.email))}
+                        >
+                          Cancel invite
+                        </button>
+                      </div>
+                    </details>
+                  </>
+                )}
               </div>
-              <button disabled={pending} onClick={() => run(() => deleteInvite(i.email))} className="text-xs text-zinc-400 hover:text-red-600">
-                Cancel
-              </button>
+              {isEditing && editing && (
+                <div className="mt-3 space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+                  <div>
+                    <label className="label" htmlFor={`edit-role-${i.email}`}>Role</label>
+                    <select
+                      id={`edit-role-${i.email}`}
+                      value={editing.role_id}
+                      onChange={(e) => setEditing({ ...editing, role_id: e.target.value })}
+                      className="input"
+                    >
+                      {roles.map((r) => (
+                        <option key={r.id} value={r.id}>{r.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {!roleById.get(editing.role_id)?.all_clients && (
+                    <div>
+                      <div className="label">Clients</div>
+                      <ClientPills
+                        clients={clients}
+                        picked={editing.client_ids}
+                        onToggle={(id) =>
+                          setEditing({
+                            ...editing,
+                            client_ids: editing.client_ids.includes(id) ? editing.client_ids.filter((x) => x !== id) : [...editing.client_ids, id],
+                          })
+                        }
+                      />
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <button
+                      disabled={pending}
+                      className="btn !py-1.5 text-xs"
+                      onClick={() => run(() => updateInvite(i.email, { role_id: editing.role_id, client_ids: editing.client_ids }), () => setEditing(null))}
+                    >
+                      Save
+                    </button>
+                    <button className="btn-secondary !py-1.5 text-xs" onClick={() => setEditing(null)}>Cancel</button>
+                    <span className="text-xs text-zinc-500">Applies when they first sign in. No email is sent.</span>
+                  </div>
+                </div>
+              )}
             </div>
-          ))}
-        </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -1,7 +1,10 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { TASK_SELECT, type TaskRow } from "@/lib/queries";
-import type { Asset, AssetVersion, Comment, Profile } from "@/lib/types";
+import type { Asset, AssetVersion, Comment, Profile, TaskFile } from "@/lib/types";
+
+/** Comments with their emoji reactions. */
+const COMMENT_SELECT = "*, reactions:comment_reactions(user_id,emoji)";
 
 export type AssetWithLatest = Asset & { latest: AssetVersion | null; versions: number };
 
@@ -9,15 +12,17 @@ export type AssetWithLatest = Asset & { latest: AssetVersion | null; versions: n
 export async function loadTask(id: string) {
   const supabase = await createClient();
   // One round of requests: the client's people come embedded with the task.
-  const [{ data: task }, { data: comments }, { data: assets }, { data: captions }] = await Promise.all([
+  const [{ data: task }, { data: comments }, { data: assets }, { data: captions }, { data: files }] = await Promise.all([
     supabase
       .from("tasks")
       .select(`${TASK_SELECT}, team_client:clients(client_members(profile:profiles(id,full_name,email,avatar_url,kind,job_role,app_role)))`)
       .eq("id", id)
       .maybeSingle(),
-    supabase.from("comments").select("*").eq("task_id", id).order("created_at"),
+    supabase.from("comments").select(COMMENT_SELECT).eq("task_id", id).order("created_at"),
     supabase.from("assets").select("*, asset_versions(*)").eq("task_id", id).order("created_at"),
     supabase.from("caption_versions").select("*").eq("task_id", id).order("created_at", { ascending: false }).limit(20),
+    // Team only (RLS): clients get an empty list.
+    supabase.from("task_files").select("*").eq("task_id", id).order("created_at"),
   ]);
   if (!task) return null;
   const { team_client, ...taskRow } = task as unknown as TaskRow & {
@@ -57,6 +62,7 @@ export async function loadTask(id: string) {
     clientCommentCounts,
     captions: (captions ?? []) as { id: string; body: string; created_at: string; created_by: string | null }[],
     clientPeople,
+    files: (files ?? []) as TaskFile[],
   };
 }
 
@@ -76,7 +82,7 @@ export async function loadAsset(assetId: string, versionId?: string) {
   const version = versions.find((v) => v.id === versionId) ?? versions[0];
   const { data: comments } = await supabase
     .from("comments")
-    .select("*")
+    .select(COMMENT_SELECT)
     .in("asset_version_id", versions.map((v) => v.id))
     .order("created_at");
   const { asset_versions: _v, ...rest } = asset;
