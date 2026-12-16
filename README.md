@@ -48,12 +48,14 @@ You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) a
      {
        "AllowedOrigins": ["https://hq.yourdomain.com"],
        "AllowedMethods": ["GET", "PUT", "HEAD"],
-       "AllowedHeaders": ["*"],
+       "AllowedHeaders": ["content-type"],
        "MaxAgeSeconds": 3600
      }
    ]
    ```
-   If you also use the app on its `*.vercel.app` address, add that address to `AllowedOrigins` too, or uploads from there will fail.
+   If you also use the app on its `*.vercel.app` address, add that address to `AllowedOrigins` too, or uploads from there will fail. Write each origin exactly as it appears in the browser's address bar, with no slash at the end.
+
+   For `S3_ENDPOINT`, use only `https://<account-id>.r2.cloudflarestorage.com` (the app also copes if the bucket name is left on the end). If an upload is blocked, the error under the uploader now says which of these settings is wrong.
 
 Files upload straight from the browser to R2, so large videos don't pass through the server. They're served through short-lived signed links, and only to people who can see the task.
 

@@ -3,29 +3,56 @@ import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } fro
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 // Works with Cloudflare R2 (recommended) or any S3-compatible storage.
+
+// Values pasted into the Vercel dashboard often pick up a stray space or line break.
+const env = (name: string) => process.env[name]?.trim() || undefined;
+const bucket = () => env("S3_BUCKET")!;
+
+// Cloudflare shows the S3 address with the bucket name on the end
+// (https://<account>.r2.cloudflarestorage.com/hattrick-assets). Pasting that into S3_ENDPOINT
+// makes every link point at the wrong place, so take the bucket back off.
+export function storageEndpoint() {
+  const raw = env("S3_ENDPOINT");
+  if (!raw) return undefined;
+  try {
+    const u = new URL(/^https?:\/\//.test(raw) ? raw : `https://${raw}`);
+    const b = env("S3_BUCKET");
+    if (b && u.hostname.startsWith(`${b}.`) && u.hostname.endsWith(".r2.cloudflarestorage.com")) {
+      u.hostname = u.hostname.slice(b.length + 1);
+    }
+    let path = u.pathname.replace(/\/+$/, "");
+    if (b && path.endsWith(`/${b}`)) path = path.slice(0, -(b.length + 1));
+    return `${u.protocol}//${u.host}${path}`;
+  } catch {
+    return raw;
+  }
+}
+
 let client: S3Client | null = null;
 function s3() {
   if (!client) {
+    const endpoint = storageEndpoint();
+    const isR2 = !!endpoint && new URL(endpoint).hostname.endsWith(".r2.cloudflarestorage.com");
     client = new S3Client({
-      region: process.env.S3_REGION || "auto",
-      endpoint: process.env.S3_ENDPOINT,
-      forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+      region: env("S3_REGION") || "auto",
+      endpoint,
+      // R2 documents the path-style address (account host + /bucket), so use it there.
+      forcePathStyle: env("S3_FORCE_PATH_STYLE") === "true" || isR2,
       // Newer AWS SDKs put a checksum of an empty body into presigned upload links,
       // which R2 then rejects for every real file. Only add checksums when required.
       requestChecksumCalculation: "WHEN_REQUIRED",
       responseChecksumValidation: "WHEN_REQUIRED",
       credentials: {
-        accessKeyId: process.env.S3_ACCESS_KEY_ID!,
-        secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+        accessKeyId: env("S3_ACCESS_KEY_ID")!,
+        secretAccessKey: env("S3_SECRET_ACCESS_KEY")!,
       },
     });
   }
   return client;
 }
-const bucket = () => process.env.S3_BUCKET!;
 
 export function storageConfigured() {
-  return Boolean(process.env.S3_ENDPOINT && process.env.S3_BUCKET && process.env.S3_ACCESS_KEY_ID);
+  return Boolean(env("S3_ENDPOINT") && env("S3_BUCKET") && env("S3_ACCESS_KEY_ID") && env("S3_SECRET_ACCESS_KEY"));
 }
 
 export async function signUpload(key: string, contentType: string) {
@@ -40,4 +67,58 @@ export async function signDownload(key: string) {
 
 export async function deleteObject(key: string) {
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+}
+
+/**
+ * When the browser can't upload, it only says "network error". Ask the bucket the same
+ * CORS question the browser asks (from the server, where nothing is hidden) and turn the
+ * answer into a plain-language reason.
+ */
+export async function explainUploadFailure(uploadUrl: string, origin: string, contentType: string) {
+  const endpoint = storageEndpoint();
+  let target: URL;
+  try {
+    target = new URL(uploadUrl);
+  } catch {
+    return "The upload link was not valid.";
+  }
+  // Only ever probe our own storage.
+  if (!endpoint || new URL(endpoint).host !== target.host) return null;
+
+  let res: Response;
+  try {
+    res = await fetch(target, {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "PUT",
+        "Access-Control-Request-Headers": "content-type",
+      },
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+    });
+  } catch {
+    return `The storage address (S3_ENDPOINT = ${endpoint}) could not be reached. Check it in Vercel; for R2 it looks like https://<account-id>.r2.cloudflarestorage.com (EU buckets use <account-id>.eu.r2.cloudflarestorage.com).`;
+  }
+  const body = (await res.text().catch(() => "")).slice(0, 500);
+  const allowOrigin = res.headers.get("access-control-allow-origin");
+  const allowHeaders = (res.headers.get("access-control-allow-headers") ?? "").toLowerCase();
+  const allowMethods = (res.headers.get("access-control-allow-methods") ?? "").toUpperCase();
+
+  if (/NoSuchBucket/i.test(body)) {
+    return `The bucket "${bucket()}" was not found at ${endpoint}. Check S3_BUCKET and S3_ENDPOINT in Vercel (EU buckets need the .eu. address).`;
+  }
+  if (!allowOrigin) {
+    return `The bucket's CORS policy doesn't allow uploads from ${origin} (storage answered ${res.status}). In Cloudflare → R2 → ${bucket()} → Settings → CORS policy, make sure "${origin}" is listed exactly (no slash at the end), PUT is an allowed method and "content-type" is an allowed header, then wait a minute and try again.`;
+  }
+  if (allowOrigin !== "*" && allowOrigin !== origin) {
+    return `The bucket's CORS policy allows ${allowOrigin} but this page is ${origin}. Add "${origin}" to AllowedOrigins.`;
+  }
+  if (allowMethods && !allowMethods.includes("PUT")) {
+    return `The bucket's CORS policy doesn't allow PUT. Add "PUT" to AllowedMethods.`;
+  }
+  if (allowHeaders && allowHeaders !== "*" && !allowHeaders.split(/\s*,\s*/).includes("content-type")) {
+    return `The bucket's CORS policy doesn't allow the Content-Type header. Set AllowedHeaders to ["content-type"].`;
+  }
+  return `The storage CORS settings look correct, so the upload was probably blocked on this computer (a VPN, firewall or browser extension) or the connection dropped. File type: ${contentType || "unknown"}. Try again on another network or browser.`;
 }
