@@ -6,7 +6,7 @@ import { requirePerm } from "@/lib/auth";
 import { OPTION_COLORS } from "@/lib/constants";
 import type { OptionKind, TaskFieldType } from "@/lib/types";
 
-const KINDS: OptionKind[] = ["platform", "format", "size", "tag"];
+const KINDS: OptionKind[] = ["platform", "format", "size", "tag", "category"];
 const TYPES: TaskFieldType[] = ["text", "long_text", "number", "date", "select", "multi_select", "person", "people", "link", "checkbox"];
 const NEEDS_MIGRATION = "Task fields need a one-time database update: run supabase/migrations/0005_task_fields.sql in the Supabase SQL Editor.";
 

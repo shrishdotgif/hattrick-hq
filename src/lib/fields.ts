@@ -9,6 +9,7 @@ const DEFAULTS: Record<OptionKind, string[]> = {
   format: CONTENT_TYPES.filter((p) => p !== "Other"),
   size: ["9:16", "4:5", "1:1", "16:9"],
   tag: [],
+  category: ["Admin", "Finance", "Hiring", "Tools", "Marketing"],
 };
 
 /** Pick-lists for task fields, in the order admins set. Built-in lists until the fields migration has run. */
@@ -34,7 +35,7 @@ export const getTaskFields = cache(async (): Promise<TaskField[]> => {
 /** Campaigns already used, per client, to suggest when typing one. */
 export const getCampaigns = cache(async (): Promise<{ client_id: string; campaign: string }[]> => {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("tasks").select("client_id,campaign").not("campaign", "is", null).limit(2000);
+  const { data, error } = await supabase.from("tasks").select("client_id,campaign").not("campaign", "is", null).not("client_id", "is", null).limit(2000);
   if (error) return [];
   const seen = new Set<string>();
   const out: { client_id: string; campaign: string }[] = [];

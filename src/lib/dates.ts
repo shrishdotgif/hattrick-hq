@@ -6,7 +6,7 @@ export function fmtDate(d: string | null | undefined, pattern = "d MMM") {
 }
 
 export function isOverdue(d: string | null | undefined, status?: string) {
-  if (!d || status === "published" || status === "approved" || status === "scheduled") return false;
+  if (!d || status === "published" || status === "approved" || status === "scheduled" || status === "done") return false;
   return isBefore(parseISO(d), startOfDay(new Date()));
 }
 

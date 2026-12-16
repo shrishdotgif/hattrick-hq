@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { DEADLINE_FILTERS, PRIORITIES, STATUSES, mergeJobRoles } from "@/lib/constants";
+import { DEADLINE_FILTERS, PRIORITIES, ALL_STATUSES, mergeJobRoles } from "@/lib/constants";
 import type { Client, Profile } from "@/lib/types";
 
 export function TaskFilters({
@@ -13,6 +13,8 @@ export function TaskFilters({
   platforms = [],
   tags = [],
   campaigns = [],
+  showInternal = false,
+  categories = [],
 }: {
   clients: Pick<Client, "id" | "name">[];
   team: Pick<Profile, "id" | "full_name" | "email">[];
@@ -23,6 +25,10 @@ export function TaskFilters({
   tags?: string[];
   /** Campaign names in use (for the clients shown). */
   campaigns?: string[];
+  /** Offer "Internal" and "Client work only" in the client filter. */
+  showInternal?: boolean;
+  /** Internal task categories to filter by. */
+  categories?: string[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -53,6 +59,8 @@ export function TaskFilters({
       {!hide.includes("client") && (
         <select className={sel} value={sp.get("client") ?? ""} onChange={(e) => set("client", e.target.value)}>
           <option value="">All clients</option>
+          {showInternal && <option value="internal">Internal &amp; ops</option>}
+          {showInternal && <option value="clients">Client work only</option>}
           {clients.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -94,6 +102,14 @@ export function TaskFilters({
           ))}
         </select>
       )}
+      {categories.length > 0 && (
+        <select className={sel} value={sp.get("category") ?? ""} onChange={(e) => set("category", e.target.value)}>
+          <option value="">Any category</option>
+          {withCurrent(categories, sp.get("category")).map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      )}
       {tags.length > 0 && (
         <select className={sel} value={sp.get("tag") ?? ""} onChange={(e) => set("tag", e.target.value)}>
           <option value="">Any tag</option>
@@ -112,9 +128,9 @@ export function TaskFilters({
         ))}
       </select>
       <select className={sel} value={sp.get("status") ?? ""} onChange={(e) => set("status", e.target.value)}>
-        <option value="">Open (not published)</option>
+        <option value="">Open (not published or done)</option>
         <option value="all">All statuses</option>
-        {STATUSES.map((s) => (
+        {ALL_STATUSES.map((s) => (
           <option key={s.value} value={s.value}>
             {s.label}
           </option>

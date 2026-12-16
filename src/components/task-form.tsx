@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { createTask, deleteTask, updateTask } from "@/app/actions/tasks";
-import { PRIORITIES, STATUSES } from "@/lib/constants";
+import { PRIORITIES, statusesFor } from "@/lib/constants";
 import type { Client, CustomValue, Profile, Task, TaskField, TaskOption } from "@/lib/types";
-import type { Role } from "@/lib/permissions";
+import { canSeeInternal, type Role } from "@/lib/permissions";
 import { ChipSelect, PeopleSelect, type ChipOption } from "./chip-select";
 
 const SIGN_OFF = new Set(["approved", "scheduled", "published"]);
@@ -15,6 +15,7 @@ type Props = {
   task?: Task;
   clients: Pick<Client, "id" | "name">[];
   team: Person[];
+  /** A client's id, or "internal" for an Internal & ops task. */
   defaultClientId?: string;
   canDelete?: boolean;
   /** Pick-lists admins manage (platforms, formats, sizes, tags). */
@@ -39,7 +40,12 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [clientId, setClientId] = useState(task?.client_id ?? defaultClientId ?? "");
+  const canInternal = perms ? canSeeInternal(perms) : false;
+  const [internal, setInternal] = useState(task ? task.internal : defaultClientId === "internal" && canInternal);
+  const [clientId, setClientId] = useState(task?.client_id ?? (defaultClientId !== "internal" ? defaultClientId : "") ?? "");
+  const categories = optionsOf(options, "category").map((o) => o.value);
+  if (task?.category && !categories.includes(task.category)) categories.push(task.category);
+  const statuses = statusesFor(internal);
   const [assignees, setAssignees] = useState<string[]>(task?.assignee_ids ?? []);
   const [reviewers, setReviewers] = useState<string[]>(task?.reviewer_ids ?? []);
   const [platforms, setPlatforms] = useState<string[]>(task?.platforms ?? []);
@@ -81,19 +87,60 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
         </div>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <div className="col-span-2">
-          <label className="label">Client</label>
-          <select name="client_id" disabled={lock} required value={clientId} onChange={(e) => setClientId(e.target.value)} className="input">
-            <option value="" disabled>
-              Choose a client
-            </option>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
+        {(canInternal || internal) && (
+          <div className="col-span-2">
+            <label className="label">This task is for</label>
+            <div className="flex overflow-hidden rounded-lg border border-zinc-200 text-sm">
+              {[
+                { value: false, label: "A client" },
+                { value: true, label: "Internal & ops" },
+              ].map((o) => (
+                <button
+                  key={o.label}
+                  type="button"
+                  disabled={lock || !canInternal}
+                  onClick={() => {
+                    if (internal === o.value) return;
+                    setInternal(o.value);
+                    setDirty(true);
+                  }}
+                  className={`flex-1 px-3 py-1.5 font-medium ${
+                    internal === o.value ? (o.value ? "bg-violet-600 text-white" : "bg-zinc-900 text-white") : "bg-white text-zinc-600 hover:bg-zinc-50"
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {internal ? (
+          <div className="col-span-2">
+            {!lock && <input type="hidden" name="client_id" value="internal" />}
+            <label className="label">Category</label>
+            <select name="category" disabled={lock} defaultValue={task?.category ?? ""} className="input">
+              <option value="">—</option>
+              {categories.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="col-span-2">
+            <label className="label">Client</label>
+            <select name="client_id" disabled={lock} required value={clientId} onChange={(e) => setClientId(e.target.value)} className="input">
+              <option value="" disabled>
+                Choose a client
               </option>
-            ))}
-          </select>
-        </div>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {!internal && (
         <div className="col-span-2">
           <label className="label">Campaign / series</label>
           <input
@@ -111,14 +158,20 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
             ))}
           </datalist>
         </div>
+        )}
         <div className="col-span-2">
           <label className="label">Assigned to</label>
           <PeopleSelect name="assignee_ids" people={team} value={assignees} onChange={touch(setAssignees)} disabled={lock} placeholder="Unassigned" />
         </div>
         <div>
           <label className="label">Status</label>
-          <select name="status" defaultValue={task?.status ?? "todo"} className="input">
-            {STATUSES.map((s) => (
+          <select
+            key={internal ? "internal" : "client"}
+            name="status"
+            defaultValue={statuses.some((s) => s.value === task?.status) ? task?.status : "todo"}
+            className="input"
+          >
+            {statuses.map((s) => (
               <option key={s.value} value={s.value} disabled={!canSignOff && SIGN_OFF.has(s.value) && s.value !== task?.status}>
                 {s.label}
               </option>
@@ -139,6 +192,8 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
           <label className="label">Deadline</label>
           <input type="date" name="deadline" disabled={lock} defaultValue={task?.deadline ?? ""} className="input" />
         </div>
+        {!internal && (
+          <>
         <div>
           <label className="label">Publish date</label>
           <input type="date" name="publish_date" disabled={lock} defaultValue={task?.publish_date ?? ""} className="input" />
@@ -168,6 +223,8 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
           <label className="label">Sizes</label>
           <ChipSelect name="sizes" options={optionsOf(options, "size")} value={sizes} onChange={touch(setSizes)} disabled={lock} placeholder="9:16, 4:5…" colored={false} />
         </div>
+          </>
+        )}
         <div className="col-span-2">
           <label className="label">Tags</label>
           <ChipSelect name="tags" options={optionsOf(options, "tag")} value={tags} onChange={touch(setTags)} disabled={lock} placeholder="Add tags" />
@@ -176,6 +233,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
           <label className="label">Reviewers</label>
           <PeopleSelect name="reviewer_ids" people={team} value={reviewers} onChange={touch(setReviewers)} disabled={lock} placeholder="Who signs off internally" />
         </div>
+        {!internal && (
         <div className="col-span-2">
           <label className="label">Live post link</label>
           <input name="live_url" disabled={lock} defaultValue={task?.live_url ?? ""} placeholder="Paste the published URL" className="input" />
@@ -185,6 +243,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
             </a>
           )}
         </div>
+        )}
         {liveFields.map((f) => (
           <div key={f.id} className={f.type === "checkbox" || f.type === "number" || f.type === "date" ? "" : "col-span-2"}>
             {f.type !== "checkbox" && <label className="label">{f.name}</label>}
@@ -202,15 +261,18 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
         ))}
       </div>
       <div>
-        <label className="label">Brief</label>
+        <label className="label">{internal ? "Details" : "Brief"}</label>
         <textarea name="description" disabled={lock} rows={task ? 4 : 3} defaultValue={task?.description ?? ""} className="input" />
       </div>
+      {!internal && (
       <div>
         <label className="label">Copy + caption (the client can see this once the post is sent to them)</label>
         <textarea name="caption" disabled={lock} rows={5} defaultValue={task?.caption ?? ""} className="input" />
       </div>
+      )}
       {lock && <p className="rounded-lg bg-zinc-50 p-3 text-xs text-zinc-600">Your role can change this task&apos;s status but not its details.</p>}
-      {canSend && <input type="hidden" name="client_visible_present" value="1" />}
+      {canSend && !internal && <input type="hidden" name="client_visible_present" value="1" />}
+      {!internal && (
       <label className={`flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm ${canSend ? "" : "opacity-60"}`}>
         <input type="checkbox" name="client_visible" disabled={!canSend} defaultChecked={task?.client_visible ?? false} className="mt-0.5" />
         <span>
@@ -222,6 +284,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
           </span>
         </span>
       </label>
+      )}
       <div className="flex items-center gap-2">
         <button disabled={pending || (!!task && !dirty)} className="btn">
           {pending ? "Saving…" : task ? "Save changes" : "Create task"}

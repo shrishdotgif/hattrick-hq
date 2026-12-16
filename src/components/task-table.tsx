@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { TaskRow } from "@/lib/queries";
 import type { Profile } from "@/lib/types";
 import { fmtDate, isOverdue } from "@/lib/dates";
-import { Avatar, ClientTag, PriorityBadge } from "./badges";
+import { Avatar, PriorityBadge, TaskOwnerTag } from "./badges";
 import { StatusSelect } from "./status-select";
 import { getMe, getTeam } from "@/lib/auth";
 
@@ -36,12 +36,14 @@ export async function TaskTable({ tasks, showClient = true }: { tasks: TaskRow[]
                   {t.title}
                 </Link>
                 <div className="text-xs text-zinc-500">
-                  {[t.campaign, t.content_type, (t.platforms ?? []).join(" + ")].filter(Boolean).join(" · ")}
+                  {[!showClient && t.internal ? t.category : null, t.campaign, t.content_type, (t.platforms ?? []).join(" + ")].filter(Boolean).join(" · ")}
                   {t.client_visible && <span className="ml-1.5 text-amber-700">· Sent to client</span>}
                 </div>
               </td>
               {showClient && (
-                <td className="px-3 py-2.5">{t.client && <ClientTag name={t.client.name} color={t.client.color} />}</td>
+                <td className="px-3 py-2.5">
+                  <TaskOwnerTag task={t} />
+                </td>
               )}
               <td className="px-3 py-2.5">
                 <Assignees ids={t.assignee_ids ?? (t.assignee_id ? [t.assignee_id] : [])} byId={byId} />
@@ -50,7 +52,7 @@ export async function TaskTable({ tasks, showClient = true }: { tasks: TaskRow[]
                 <PriorityBadge priority={t.priority} />
               </td>
               <td className="px-3 py-2.5">
-                <StatusSelect taskId={t.id} status={t.status} canSignOff={canSignOff} />
+                <StatusSelect taskId={t.id} status={t.status} canSignOff={canSignOff} internal={t.internal} />
               </td>
               <td className={`px-3 py-2.5 text-xs ${isOverdue(t.deadline, t.status) ? "font-semibold text-red-600" : ""}`}>
                 {fmtDate(t.deadline)}
