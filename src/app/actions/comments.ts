@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getMe, displayName } from "@/lib/auth";
 import { sendEmail, siteUrl, escapeHtml } from "@/lib/email";
 import { plainBody } from "@/lib/mentions";
+import { deliverPush } from "@/lib/push";
 import type { Stroke } from "@/lib/types";
 
 export type NewComment = {
@@ -62,6 +63,7 @@ export async function addComment(input: NewComment) {
       );
     }
   }
+  await deliverPush();
   revalidatePath("/", "layout");
   return { ok: true, id: comment.id };
 }
@@ -91,6 +93,7 @@ export async function editComment(id: string, body: string) {
   const { error, count } = await supabase.from("comments").update({ body: text }, { count: "exact" }).eq("id", id);
   if (error) return { error: error.message };
   if (!count) return { error: "Only the person who wrote a comment can edit it" };
+  await deliverPush();
   revalidatePath("/", "layout");
   return { ok: true };
 }

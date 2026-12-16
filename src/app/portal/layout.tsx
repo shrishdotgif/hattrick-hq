@@ -4,6 +4,7 @@ import { getMe, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { signOut } from "@/app/actions/misc";
 import { ClientDot } from "@/components/badges";
 import { UnreadBadge } from "@/components/unread-badge";
+import { NotificationsLive } from "@/components/notifications-live";
 
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
   const [me, clients, unread] = await Promise.all([getMe(), getMyClients(), getUnreadCount()]);
@@ -24,6 +25,9 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
             <Link href="/portal/notifications" className="btn-ghost">
               Notifications<UnreadBadge initial={unread} />
             </Link>
+            <Link href="/portal/settings" className="btn-ghost">
+              Settings
+            </Link>
             <span className="hidden px-2 text-zinc-500 sm:inline">{displayName(me)}</span>
             <form action={signOut}>
               <button className="btn-ghost">Sign out</button>
@@ -32,6 +36,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
         </div>
       </header>
       <main className="mx-auto max-w-6xl p-4 md:p-8">{children}</main>
+      <NotificationsLive userId={me.id} prefs={me.notify_prefs ?? null} mutedUntil={me.muted_until ?? null} />
     </div>
   );
 }

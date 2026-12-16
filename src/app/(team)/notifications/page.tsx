@@ -2,6 +2,7 @@ import { requireTeam, getUserId } from "@/lib/auth";
 import { loadNotifications } from "@/lib/notifications";
 import { NotificationList } from "@/components/notification-list";
 import { markNotificationsRead } from "@/app/actions/misc";
+import { PushPrompt } from "@/components/push-controls";
 
 export default async function NotificationsPage() {
   const [, { items, actors, tasks }] = await Promise.all([requireTeam(), getUserId().then(loadNotifications)]);
@@ -16,6 +17,7 @@ export default async function NotificationsPage() {
           </form>
         )}
       </div>
+      <PushPrompt settingsHref="/settings" />
       <NotificationList items={items} actors={actors} tasks={tasks} />
     </div>
   );

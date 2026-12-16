@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { NEW_NOTIFICATION_EVENT } from "./notifications-live";
 
 const EVERY_MS = 30_000;
 
@@ -48,11 +49,13 @@ export function UnreadBadge({
     }
     const timer = setInterval(check, EVERY_MS);
     window.addEventListener("focus", check);
+    window.addEventListener(NEW_NOTIFICATION_EVENT, check);
     document.addEventListener("visibilitychange", check);
     return () => {
       stopped = true;
       clearInterval(timer);
       window.removeEventListener("focus", check);
+      window.removeEventListener(NEW_NOTIFICATION_EVENT, check);
       document.removeEventListener("visibilitychange", check);
     };
   }, [router]);

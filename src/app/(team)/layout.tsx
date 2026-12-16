@@ -4,6 +4,7 @@ import { requireTeam, getMyClients, getUnreadCount, displayName } from "@/lib/au
 import { canManageAnything, canSeeInternal } from "@/lib/permissions";
 import { NavLink } from "@/components/nav-link";
 import { UnreadBadge } from "@/components/unread-badge";
+import { NotificationsLive } from "@/components/notifications-live";
 import { Avatar, ClientDot, INTERNAL_COLOR } from "@/components/badges";
 import { signOut } from "@/app/actions/misc";
 
@@ -51,6 +52,9 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
             <div className="truncate text-sm font-medium">{displayName(me)}</div>
             <div className="truncate text-xs text-zinc-500">{me.role?.name ?? me.job_role ?? me.app_role}</div>
           </div>
+          <Link href="/settings" className="btn-ghost !px-1.5 text-xs" title="Notification settings">
+            Settings
+          </Link>
           <form action={signOut}>
             <button className="btn-ghost !px-1.5 text-xs" title="Sign out">
               Sign out
@@ -63,6 +67,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
         <main className="mx-auto max-w-7xl p-4 md:p-8">{children}</main>
         {modal}
       </div>
+      <NotificationsLive userId={me.id} prefs={me.notify_prefs ?? null} mutedUntil={me.muted_until ?? null} />
     </div>
   );
 }
@@ -79,6 +84,7 @@ function MobileNav({ unread, isAdmin, internal }: { unread: number; isAdmin: boo
       {internal && <Link className={link} href="/internal">Internal</Link>}
       <Link className={link} href="/notifications">Inbox<UnreadBadge initial={unread} variant="text" /></Link>
       {isAdmin && <Link className={link} href="/admin">Admin</Link>}
+      <Link className={link} href="/settings">Settings</Link>
     </div>
   );
 }

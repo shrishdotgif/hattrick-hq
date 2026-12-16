@@ -64,6 +64,12 @@ Files upload straight from the browser to R2, so large videos don't pass through
 1. Add and verify your domain in [Resend](https://resend.com). This adds a few DNS records.
 2. Create an API key. The same key is used for Supabase SMTP (step 1.6) and for the app.
 
+### 3b. Push alerts (optional)
+
+1. Run `npx web-push generate-vapid-keys` once.
+2. Put the public key in `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, the private key in `VAPID_PRIVATE_KEY`, and a contact address such as `mailto:hq@yourdomain.com` in `VAPID_SUBJECT`. Never change the keys afterwards, or everyone has to turn push on again.
+3. Each person turns push on per browser in **Settings**. On iPhone and iPad they first add the site to the Home Screen (Share → Add to Home Screen) and turn it on from there.
+
 ### 4. Vercel (hosting)
 
 1. At [vercel.com/new](https://vercel.com/new), import this GitHub repo.
