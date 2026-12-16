@@ -62,8 +62,25 @@ export const DEADLINE_FILTERS = [
   { value: "none", label: "No deadline" },
 ];
 
+/** Internal tasks finish as Done instead of going through the client steps. */
+export const DONE_STATUS = { value: "done", label: "Done", color: "bg-emerald-100 text-emerald-700" } as const;
+
+export const INTERNAL_STATUSES = [
+  ...STATUSES.filter((s) => s.value === "todo" || s.value === "in_progress" || s.value === "internal_review"),
+  DONE_STATUS,
+];
+
+/** Every status, for filters and labels. */
+export const ALL_STATUSES = [...STATUSES, DONE_STATUS];
+
+/** The statuses a task can move through. */
+export const statusesFor = (internal: boolean | undefined) => (internal ? INTERNAL_STATUSES : STATUSES);
+
+/** Statuses that count as finished (not overdue, not "open"). */
+export const FINISHED_STATUSES = ["approved", "scheduled", "published", "done"];
+
 export function statusMeta(value: string) {
-  return STATUSES.find((s) => s.value === value) ?? STATUSES[0];
+  return ALL_STATUSES.find((s) => s.value === value) ?? STATUSES[0];
 }
 export function priorityMeta(value: string) {
   return PRIORITIES.find((p) => p.value === value) ?? PRIORITIES[2];
@@ -119,4 +136,5 @@ export const OPTION_KINDS: { value: import("./types").OptionKind; label: string;
   { value: "format", label: "Formats", hint: "Reel, carousel, story… One per task." },
   { value: "size", label: "Sizes", hint: "Aspect ratios to deliver. A task can have several." },
   { value: "tag", label: "Tags", hint: "Content pillars or themes. A task can have several." },
+  { value: "category", label: "Internal categories", hint: "For Internal & ops tasks: Admin, Finance, Hiring… One per task." },
 ];

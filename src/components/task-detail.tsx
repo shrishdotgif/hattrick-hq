@@ -8,7 +8,7 @@ import { TaskForm, TitleEditor } from "@/components/task-form";
 import { CommentThread } from "@/components/comment-thread";
 import { AssetGrid } from "@/components/asset-grid";
 import { AssetUploader } from "@/components/asset-uploader";
-import { ClientTag, PriorityBadge, StatusBadge } from "@/components/badges";
+import { InternalTag, ClientTag, PriorityBadge, StatusBadge } from "@/components/badges";
 import { timeAgo } from "@/lib/dates";
 import { canDeleteTask } from "@/lib/permissions";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -29,23 +29,31 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-500">
-        <Link href={`/clients/${task.client_id}`} className="hover:underline">
-          {task.client && <ClientTag name={task.client.name} color={task.client.color} />}
-        </Link>
+        {task.internal ? (
+          <Link href="/internal" className="hover:underline">
+            <InternalTag category={task.category} />
+          </Link>
+        ) : (
+          <Link href={`/clients/${task.client_id}`} className="hover:underline">
+            {task.client && <ClientTag name={task.client.name} color={task.client.color} />}
+          </Link>
+        )}
         <span>/</span>
         <StatusBadge status={task.status} />
         <PriorityBadge priority={task.priority} />
         {task.client_visible && <span className="chip bg-amber-100 text-amber-800">Visible to client</span>}
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {fullPage && <CopyLinkButton path={`/tasks/${task.id}`} />}
-          <a
-            href={`/client-view/${task.client_id}/posts/${task.id}`}
-            className="btn-ghost text-xs"
-            title="See this task exactly as the client sees it"
-          >
-            👁 Client view
-          </a>
-          {task.client_visible && (
+          {!task.internal && (
+            <a
+              href={`/client-view/${task.client_id}/posts/${task.id}`}
+              className="btn-ghost text-xs"
+              title="See this task exactly as the client sees it"
+            >
+              👁 Client view
+            </a>
+          )}
+          {task.client_visible && !task.internal && (
             <CopyLinkButton
               path={`/portal/posts/${task.id}`}
               label="Copy client link"
@@ -82,7 +90,8 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
           )}
           <section className="card p-5">
             <h2 className="mb-3 font-semibold">
-              Deliverables <span className="text-xs font-normal text-zinc-500">· what the client reviews</span>
+              Deliverables{" "}
+              <span className="text-xs font-normal text-zinc-500">· {task.internal ? "for internal review" : "what the client reviews"}</span>
             </h2>
             <div className="space-y-4">
               <AssetGrid assets={assets} hrefBase={`/tasks/${task.id}/assets/`} commentCounts={commentCounts} />
@@ -92,7 +101,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
           <TaskFiles taskId={task.id} files={files} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} />
           <section className="card p-5">
             <h2 className="mb-3 font-semibold">Comments</h2>
-            <CommentThread taskId={task.id} comments={comments} people={people} me={me} canChooseVisibility canDeleteOthers={!!me.role?.delete_comments} />
+            <CommentThread taskId={task.id} comments={comments} people={people} me={me} canChooseVisibility={!task.internal} canDeleteOthers={!!me.role?.delete_comments} />
           </section>
         </div>
         <aside className="card h-fit p-5">

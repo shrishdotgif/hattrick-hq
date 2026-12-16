@@ -1,12 +1,13 @@
 import { Suspense } from "react";
 import { format } from "date-fns";
 import { requireTeam, getMyClients, getTeam, getUserId } from "@/lib/auth";
-import { fetchTasksInRange } from "@/lib/queries";
+import { fetchCalendarTasks } from "@/lib/queries";
+import { canSeeInternal } from "@/lib/permissions";
 import { getCampaigns, getTaskOptions } from "@/lib/fields";
 import { columnFor, monthRange } from "@/lib/calendar";
 import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
-import { ClientDot } from "@/components/badges";
+import { ClientDot, INTERNAL_COLOR } from "@/components/badges";
 
 export default async function CalendarPage({ searchParams }: PageProps<"/calendar">) {
   const meId = await getUserId();
@@ -14,10 +15,11 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   const g = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const { base, from, to } = monthRange(g("m"));
   const field = columnFor(g("date"));
-  const [, tasks, clients, team, options, campaigns] = await Promise.all([
-    requireTeam(),
-    fetchTasksInRange(field.column, from, to, {
-      client: g("client"), assignee: g("assignee"), platform: g("platform"), campaign: g("campaign"), meId,
+  const me = await requireTeam();
+  const internal = canSeeInternal(me.role);
+  const [tasks, clients, team, options, campaigns] = await Promise.all([
+    fetchCalendarTasks(field.column, from, to, {
+      client: g("client"), category: g("category"), assignee: g("assignee"), platform: g("platform"), campaign: g("campaign"), meId, internal,
     }),
     getMyClients(),
     getTeam(),
@@ -36,6 +38,8 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
             team={team}
             platforms={options.filter((o) => o.kind === "platform").map((o) => o.label)}
             campaigns={campaignNames}
+            showInternal={internal}
+            categories={internal && g("client") === "internal" ? options.filter((o) => o.kind === "category").map((o) => o.label) : []}
           />
         </Suspense>
       </div>
@@ -45,6 +49,11 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
             <ClientDot color={c.color} /> {c.name}
           </span>
         ))}
+        {internal && (
+          <span className="inline-flex items-center gap-1.5 text-xs text-violet-700">
+            <ClientDot color={INTERNAL_COLOR} /> Internal &amp; ops (by deadline)
+          </span>
+        )}
       </div>
       <Suspense>
         <Calendar
@@ -59,8 +68,10 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
             priority: t.priority,
             platforms: t.platforms ?? [],
             content_type: t.content_type,
-            date: t[field.column]!,
+            date: t.calDate,
             client: t.client,
+            internal: t.internal,
+            category: t.category,
           }))}
         />
       </Suspense>

@@ -15,12 +15,13 @@ async function emailAssignees(taskId: string, ids: string[], me: Profile, as: "a
   const supabase = await createClient();
   const [{ data: persons }, { data: task }] = await Promise.all([
     supabase.from("profiles").select("email,full_name").in("id", people),
-    supabase.from("tasks").select("title,priority,deadline,publish_date,client:clients(name)").eq("id", taskId).single(),
+    supabase.from("tasks").select("title,priority,deadline,publish_date,category,client:clients(name)").eq("id", taskId).single(),
   ]);
   if (!persons?.length || !task) return;
-  const client = (task.client as unknown as { name: string } | null)?.name ?? "";
+  const clientName = (task.client as unknown as { name: string } | null)?.name;
+  const client = clientName ?? "Internal";
   const details = [
-    client && `Client: ${client}`,
+    clientName ? `Client: ${clientName}` : `Internal & ops${task.category ? ` · ${task.category}` : ""}`,
     `Priority: ${task.priority}`,
     task.deadline && `Deadline: ${fmtDate(task.deadline, "EEE d MMM")}`,
     task.publish_date && `Publish: ${fmtDate(task.publish_date, "EEE d MMM")}`,
@@ -40,8 +41,11 @@ async function emailAssignees(taskId: string, ids: string[], me: Profile, as: "a
 
 const FIELDS = [
   "client_id", "title", "description", "status", "priority", "deadline", "delivery_date", "publish_date",
-  "shoot_date", "content_type", "caption", "campaign", "live_url",
+  "shoot_date", "content_type", "caption", "campaign", "live_url", "category",
 ] as const;
+
+/** The client picker's value for an internal (no client) task. */
+const INTERNAL = "internal";
 
 const LISTS = ["assignee_ids", "reviewer_ids", "platforms", "sizes", "tags"] as const;
 
@@ -72,6 +76,16 @@ function readTask(form: FormData) {
     }
   }
   if (form.has("client_visible_present")) out.client_visible = form.get("client_visible") === "on";
+  // "Internal" in the client picker means the task belongs to no client.
+  if ("client_id" in out) {
+    out.internal = out.client_id === INTERNAL;
+    if (out.internal) {
+      out.client_id = null;
+      out.client_visible = false;
+    } else {
+      out.category = null;
+    }
+  }
   return out;
 }
 
@@ -79,7 +93,7 @@ export async function createTask(form: FormData) {
   const me = await getMe();
   const supabase = await createClient();
   const data = readTask(form);
-  if (!data.title || !data.client_id) return { error: "Title and client are required" };
+  if (!data.title || (!data.client_id && !data.internal)) return { error: "Title and client are required" };
   const { data: task, error } = await supabase
     .from("tasks")
     .insert({ ...data, created_by: me.id })

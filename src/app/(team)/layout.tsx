@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireTeam, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
-import { canManageAnything } from "@/lib/permissions";
+import { canManageAnything, canSeeInternal } from "@/lib/permissions";
 import { NavLink } from "@/components/nav-link";
-import { Avatar, ClientDot } from "@/components/badges";
+import { Avatar, ClientDot, INTERNAL_COLOR } from "@/components/badges";
 import { signOut } from "@/app/actions/misc";
 
 export default async function TeamLayout({ children, modal }: LayoutProps<"/">) {
@@ -25,6 +25,15 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
               {!!unread && <span className="ml-auto rounded-full bg-red-500 px-1.5 text-xs font-semibold text-white">{unread}</span>}
             </NavLink>
             {canManageAnything(me.role) && <NavLink href="/admin">Team & clients</NavLink>}
+            {canSeeInternal(me.role) && (
+              <>
+                <div className="px-2.5 pb-1 pt-5 text-xs font-medium uppercase tracking-wide text-zinc-400">Workspace</div>
+                <NavLink href="/internal">
+                  <ClientDot color={INTERNAL_COLOR} />
+                  <span className="truncate">Internal &amp; ops</span>
+                </NavLink>
+              </>
+            )}
             <div className="px-2.5 pb-1 pt-5 text-xs font-medium uppercase tracking-wide text-zinc-400">Clients</div>
             {clients.length === 0 && <p className="px-2.5 text-xs text-zinc-400">No clients assigned yet.</p>}
             {clients.map((c) => (
@@ -49,7 +58,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
         </div>
       </aside>
       <div className="min-w-0 flex-1">
-        <MobileNav unread={unread} isAdmin={canManageAnything(me.role)} />
+        <MobileNav unread={unread} isAdmin={canManageAnything(me.role)} internal={canSeeInternal(me.role)} />
         <main className="mx-auto max-w-7xl p-4 md:p-8">{children}</main>
         {modal}
       </div>
@@ -57,7 +66,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
   );
 }
 
-function MobileNav({ unread, isAdmin }: { unread: number; isAdmin: boolean }) {
+function MobileNav({ unread, isAdmin, internal }: { unread: number; isAdmin: boolean; internal: boolean }) {
   const link = "px-2 py-1 text-sm text-zinc-700";
   return (
     <div className="flex items-center gap-1 overflow-x-auto border-b border-zinc-200 bg-white px-3 py-2 md:hidden">
@@ -66,6 +75,7 @@ function MobileNav({ unread, isAdmin }: { unread: number; isAdmin: boolean }) {
       <Link className={link} href="/tasks?assignee=me">Mine</Link>
       <Link className={link} href="/tasks">Tasks</Link>
       <Link className={link} href="/calendar">Calendar</Link>
+      {internal && <Link className={link} href="/internal">Internal</Link>}
       <Link className={link} href="/notifications">Inbox{unread ? ` (${unread})` : ""}</Link>
       {isAdmin && <Link className={link} href="/admin">Admin</Link>}
     </div>

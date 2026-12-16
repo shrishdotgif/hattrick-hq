@@ -476,7 +476,7 @@ function PermissionGroup({
                   <input
                     type="checkbox"
                     aria-label={label}
-                    checked={r[row.key]}
+                    checked={!!r[row.key]}
                     disabled={locked || pending}
                     onChange={(e) => run(() => setRolePermission(r.id, row.key, e.target.checked))}
                     className="h-[18px] w-[18px] cursor-pointer accent-zinc-900 disabled:cursor-default"
