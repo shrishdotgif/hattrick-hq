@@ -77,7 +77,7 @@ export function ClientFieldsSetup({
     <div className="space-y-6">
       {!migrated && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Client fields need a one-time database update: run supabase/migrations/0005_task_fields.sql and 0007_client_fields.sql in the Supabase SQL Editor.
+          Client fields need a one-time database update: run supabase/migrations/0005_task_fields.sql, 0006_internal_tasks.sql and 0007_client_fields.sql in the Supabase SQL Editor.
         </p>
       )}
 
@@ -162,7 +162,7 @@ export function ClientFieldsSetup({
           Turn off workspace options {client.name} never uses, or add options just for {client.name}. Workspace options are edited under Admin › Task fields.
         </p>
         <div className="grid gap-4 md:grid-cols-2">
-          {OPTION_KINDS.map((k) => (
+          {OPTION_KINDS.filter((k) => k.value !== "category").map((k) => (
             <PickList
               key={k.value}
               kind={k.value}

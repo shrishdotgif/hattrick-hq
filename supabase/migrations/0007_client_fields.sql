@@ -2,7 +2,7 @@
 -- Every client starts on the workspace setup (nothing changes until someone customises a client).
 -- A client's setup can turn built-in fields, workspace options and workspace custom fields off,
 -- and add options and custom fields only that client uses. Campaigns become a pick-list per client.
--- Run after 0005. Safe to run more than once. Paste into Supabase > SQL Editor > Run.
+-- Run after 0006_internal_tasks.sql. Safe to run more than once. Paste into Supabase > SQL Editor > Run.
 
 -- ---------------------------------------------------------------------------
 -- New permission: set up a client's fields
@@ -22,6 +22,7 @@ language sql stable security definer set search_path = public as $$
   select coalesce((
     select case perm
       when 'all_clients'         then r.all_clients
+      when 'internal_tasks'      then r.internal_tasks
       when 'create_tasks'        then r.create_tasks
       when 'edit_tasks'          then r.edit_tasks
       when 'approve_status'      then r.approve_status
@@ -54,7 +55,7 @@ begin
     new.builtin := old.builtin;
     if old.builtin = 'admin' then
       new.name := old.name;
-      new.all_clients := true; new.create_tasks := true; new.edit_tasks := true;
+      new.all_clients := true; new.internal_tasks := true; new.create_tasks := true; new.edit_tasks := true;
       new.approve_status := true; new.send_to_client := true; new.delete_tasks := 'any';
       new.upload_files := true; new.approve_files := true; new.delete_comments := true;
       new.resolve_comments := true; new.manage_fields := true; new.setup_client_fields := true;
@@ -85,10 +86,13 @@ alter table public.task_fields  add column if not exists client_id uuid referenc
 
 alter table public.task_options drop constraint if exists task_options_kind_check;
 alter table public.task_options add constraint task_options_kind_check
-  check (kind in ('platform', 'format', 'size', 'tag', 'campaign'));
+  check (kind in ('platform', 'format', 'size', 'tag', 'category', 'campaign'));
 alter table public.task_options drop constraint if exists task_options_campaign_client;
 alter table public.task_options add constraint task_options_campaign_client
   check (kind <> 'campaign' or client_id is not null);
+alter table public.task_options drop constraint if exists task_options_category_workspace;
+alter table public.task_options add constraint task_options_category_workspace
+  check (kind <> 'category' or client_id is null);
 alter table public.task_options drop constraint if exists task_options_label_check;
 alter table public.task_options add constraint task_options_label_check
   check (char_length(btrim(label)) between 1 and 80);
@@ -103,14 +107,14 @@ create index if not exists task_fields_client_idx on public.task_fields (client_
 insert into public.task_options (kind, client_id, label, sort)
 select distinct on (t.client_id, lower(btrim(t.campaign))) 'campaign', t.client_id, btrim(t.campaign), 100
 from public.tasks t
-where coalesce(btrim(t.campaign), '') <> ''
+where coalesce(btrim(t.campaign), '') <> '' and t.client_id is not null
 on conflict do nothing;
 
 -- A campaign typed on a task joins that client's list.
 create or replace function public.task_campaign_to_list() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if coalesce(btrim(new.campaign), '') <> '' then
+  if coalesce(btrim(new.campaign), '') <> '' and new.client_id is not null then
     insert into task_options (kind, client_id, label, sort)
     values ('campaign', new.client_id, btrim(new.campaign), 1000)
     on conflict do nothing;
@@ -139,6 +143,8 @@ begin
     elsif new.kind = 'format' then
       update tasks set content_type = new.label
         where content_type = old.label and (new.client_id is null or client_id = new.client_id);
+    elsif new.kind = 'category' then
+      update tasks set category = new.label where category = old.label;
     elsif new.kind = 'campaign' then
       update tasks set campaign = new.label where campaign = old.label and client_id = new.client_id;
     end if;

@@ -10,9 +10,9 @@ const requireFieldEditor = () => requirePerm("manage_fields", "setup_client_fiel
 import { OPTION_COLORS } from "@/lib/constants";
 import type { OptionKind, TaskFieldType } from "@/lib/types";
 
-const KINDS: OptionKind[] = ["platform", "format", "size", "tag", "campaign"];
+const KINDS: OptionKind[] = ["platform", "format", "size", "tag", "category", "campaign"];
 const TYPES: TaskFieldType[] = ["text", "long_text", "number", "date", "select", "multi_select", "person", "people", "link", "checkbox"];
-const NEEDS_MIGRATION = "Task fields need a one-time database update: run supabase/migrations/0005_task_fields.sql and 0007_client_fields.sql in the Supabase SQL Editor.";
+const NEEDS_MIGRATION = "Task fields need a one-time database update: run supabase/migrations/0005_task_fields.sql, 0006_internal_tasks.sql and 0007_client_fields.sql in the Supabase SQL Editor.";
 
 const clean = (s: string, max = 40) => s.replace(/\s+/g, " ").trim().slice(0, max);
 const friendly = (e: { code?: string; message: string }) =>

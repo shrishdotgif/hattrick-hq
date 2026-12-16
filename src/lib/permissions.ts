@@ -7,6 +7,8 @@ export type Role = {
   name: string;
   builtin: "admin" | "manager" | "member" | null;
   all_clients: boolean;
+  /** See and create internal (no client) tasks. */
+  internal_tasks: boolean;
   create_tasks: boolean;
   edit_tasks: boolean;
   approve_status: boolean;
@@ -33,7 +35,10 @@ type Row =
 export const PERMISSION_GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: "Clients",
-    rows: [{ kind: "clients", key: "all_clients", label: "Which clients they see", hint: "Otherwise only the clients they're added to" }],
+    rows: [
+      { kind: "clients", key: "all_clients", label: "Which clients they see", hint: "Otherwise only the clients they're added to" },
+      { kind: "bool", key: "internal_tasks", label: "See and create internal tasks", hint: "Internal & ops work that belongs to no client" },
+    ],
   },
   {
     title: "Tasks",
@@ -74,7 +79,7 @@ export const DELETE_SCOPES: { value: DeleteScope; label: string }[] = [
 
 /** Every permission a new role copies from another. */
 export const ROLE_FIELDS = [
-  "all_clients", "create_tasks", "edit_tasks", "approve_status", "send_to_client", "delete_tasks",
+  "all_clients", "internal_tasks", "create_tasks", "edit_tasks", "approve_status", "send_to_client", "delete_tasks",
   "upload_files", "approve_files", "delete_comments", "resolve_comments", "manage_team", "manage_clients",
   "manage_roles", "manage_fields", "setup_client_fields",
 ] as const;
@@ -132,6 +137,7 @@ export function legacyRole(appRole: string): Role {
     name: admin ? "Admin" : appRole === "manager" ? "Manager" : "Member",
     builtin: admin ? "admin" : appRole === "manager" ? "manager" : "member",
     all_clients: admin,
+    internal_tasks: false,
     create_tasks: true,
     edit_tasks: true,
     approve_status: true,
@@ -148,3 +154,6 @@ export function legacyRole(appRole: string): Role {
     setup_client_fields: appRole !== "member",
   };
 }
+
+/** Internal & ops tasks. Hidden until the internal tasks migration (0006) has added the permission. */
+export const canSeeInternal = (r: Pick<Role, "internal_tasks"> | null | undefined) => r?.internal_tasks === true;

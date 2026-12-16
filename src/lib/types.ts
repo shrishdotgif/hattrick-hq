@@ -17,7 +17,12 @@ export type Client = { id: string; name: string; color: string; archived: boolea
 
 export type Task = {
   id: string;
-  client_id: string;
+  /** Empty for internal tasks. */
+  client_id: string | null;
+  /** Internal & ops work that belongs to no client. Never shown to clients. */
+  internal: boolean;
+  /** Internal tasks only: Admin, Finance, Hiring… */
+  category: string | null;
   title: string;
   description: string | null;
   status: string;
@@ -67,7 +72,7 @@ export type TaskField = {
   client_id?: string | null;
 };
 
-export type OptionKind = "platform" | "format" | "size" | "tag" | "campaign";
+export type OptionKind = "platform" | "format" | "size" | "tag" | "category" | "campaign";
 
 /** One entry of a pick-list admins manage (platforms, formats, sizes, tags). */
 export type TaskOption = {
