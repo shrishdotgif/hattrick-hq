@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireTeam, getMyClients, getTeam, displayName } from "@/lib/auth";
+import { requireTeam, getMyClients, getTeam, getJobRoles, displayName } from "@/lib/auth";
 import { loadTask, mergePeople } from "@/lib/task-data";
 import { TaskForm, TitleEditor } from "@/components/task-form";
 import { CommentThread } from "@/components/comment-thread";
@@ -13,7 +13,7 @@ import { CopyLinkButton } from "@/components/copy-link-button";
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
 export async function TaskDetail({ id, fullPage = false }: { id: string; fullPage?: boolean }) {
   // Everything the pop-up needs is fetched at once rather than in turn.
-  const [me, data, clients, team] = await Promise.all([requireTeam(), loadTask(id), getMyClients(), getTeam()]);
+  const [me, data, clients, team, roles] = await Promise.all([requireTeam(), loadTask(id), getMyClients(), getTeam(), getJobRoles()]);
   if (!data) notFound();
   const { task, comments, assets, commentCounts, captions, clientPeople } = data;
   const people = mergePeople(team, clientPeople);
@@ -87,7 +87,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
           </section>
         </div>
         <aside className="card h-fit p-5">
-          <TaskForm task={task} clients={clients} team={team} canDelete={canDelete} />
+          <TaskForm task={task} clients={clients} team={team} canDelete={canDelete} roles={roles} />
         </aside>
       </div>
     </div>

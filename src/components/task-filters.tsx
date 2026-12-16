@@ -2,17 +2,20 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { DEADLINE_FILTERS, JOB_ROLES, PRIORITIES, STATUSES } from "@/lib/constants";
+import { DEADLINE_FILTERS, PRIORITIES, STATUSES, mergeJobRoles } from "@/lib/constants";
 import type { Client, Profile } from "@/lib/types";
 
 export function TaskFilters({
   clients,
   team,
   hide = [],
+  roles = [],
 }: {
   clients: Pick<Client, "id" | "name">[];
   team: Pick<Profile, "id" | "full_name" | "email">[];
   hide?: ("client" | "assignee")[];
+  /** Internal roles to offer (built-in + custom). */
+  roles?: string[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -64,7 +67,7 @@ export function TaskFilters({
       )}
       <select className={sel} value={sp.get("role") ?? ""} onChange={(e) => set("role", e.target.value)}>
         <option value="">All roles</option>
-        {JOB_ROLES.map((r) => (
+        {mergeJobRoles([...roles, sp.get("role")]).map((r) => (
           <option key={r}>{r}</option>
         ))}
       </select>

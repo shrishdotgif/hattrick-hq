@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { createTask, deleteTask, updateTask } from "@/app/actions/tasks";
-import { CONTENT_TYPES, JOB_ROLES, PLATFORMS, PRIORITIES, STATUSES } from "@/lib/constants";
+import { CONTENT_TYPES, PLATFORMS, PRIORITIES, STATUSES, mergeJobRoles } from "@/lib/constants";
 import type { Client, Profile, Task } from "@/lib/types";
 
 type Props = {
@@ -11,9 +11,11 @@ type Props = {
   team: Pick<Profile, "id" | "full_name" | "email" | "job_role">[];
   defaultClientId?: string;
   canDelete?: boolean;
+  /** Internal roles to offer (built-in + custom). */
+  roles?: string[];
 };
 
-export function TaskForm({ task, clients, team, defaultClientId, canDelete }: Props) {
+export function TaskForm({ task, clients, team, defaultClientId, canDelete, roles = [] }: Props) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -78,7 +80,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete }: Pr
           <label className="label">Role</label>
           <select name="job_role" value={role} onChange={(e) => setRole(e.target.value)} className="input">
             <option value="">—</option>
-            {JOB_ROLES.map((r) => (
+            {mergeJobRoles([...roles, task?.job_role, ...team.map((p) => p.job_role)]).map((r) => (
               <option key={r}>{r}</option>
             ))}
           </select>
