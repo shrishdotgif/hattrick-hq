@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { CONTENT_TYPES, PLATFORMS } from "@/lib/constants";
-import type { OptionKind, TaskField, TaskOption } from "@/lib/types";
+import type { ClientFieldSetup, OptionKind, TaskField, TaskOption } from "@/lib/types";
 
 const DEFAULTS: Record<OptionKind, string[]> = {
   platform: PLATFORMS.filter((p) => p !== "Other"),
@@ -10,6 +10,7 @@ const DEFAULTS: Record<OptionKind, string[]> = {
   size: ["9:16", "4:5", "1:1", "16:9"],
   tag: [],
   category: ["Admin", "Finance", "Hiring", "Tools", "Marketing"],
+  campaign: [],
 };
 
 /** Pick-lists for task fields, in the order admins set. Built-in lists until the fields migration has run. */
@@ -32,19 +33,16 @@ export const getTaskFields = cache(async (): Promise<TaskField[]> => {
   return (data ?? []) as TaskField[];
 });
 
-/** Campaigns already used, per client, to suggest when typing one. */
-export const getCampaigns = cache(async (): Promise<{ client_id: string; campaign: string }[]> => {
+/** Each customised client's setup (what it turned off). Clients without one use the workspace setup. */
+export const getClientSetups = cache(async (): Promise<ClientFieldSetup[]> => {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("tasks").select("client_id,campaign").not("campaign", "is", null).not("client_id", "is", null).limit(2000);
+  const { data, error } = await supabase.from("client_field_setup").select("client_id,hidden_builtins,hidden_options,hidden_fields");
   if (error) return [];
-  const seen = new Set<string>();
-  const out: { client_id: string; campaign: string }[] = [];
-  for (const r of (data ?? []) as { client_id: string; campaign: string }[]) {
-    const k = `${r.client_id}|${r.campaign.toLowerCase()}`;
-    if (!seen.has(k)) {
-      seen.add(k);
-      out.push(r);
-    }
-  }
-  return out.sort((a, b) => a.campaign.localeCompare(b.campaign));
+  return (data ?? []) as ClientFieldSetup[];
 });
+
+/** Options, custom fields and client setups, everything the task form and filters need. */
+export async function getFieldConfig() {
+  const [options, fields, setups] = await Promise.all([getTaskOptions(), getTaskFields(), getClientSetups()]);
+  return { options, fields, setups };
+}

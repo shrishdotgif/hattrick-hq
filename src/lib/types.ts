@@ -68,12 +68,30 @@ export type TaskField = {
   options: string[];
   sort: number;
   archived: boolean;
+  /** Set when the field belongs to one client only. */
+  client_id?: string | null;
 };
 
-export type OptionKind = "platform" | "format" | "size" | "tag" | "category";
+export type OptionKind = "platform" | "format" | "size" | "tag" | "category" | "campaign";
 
 /** One entry of a pick-list admins manage (platforms, formats, sizes, tags). */
-export type TaskOption = { id: string; kind: OptionKind; label: string; color: string | null; sort: number };
+export type TaskOption = {
+  id: string;
+  kind: OptionKind;
+  label: string;
+  color: string | null;
+  sort: number;
+  /** Set when the option belongs to one client only (campaigns always do). */
+  client_id?: string | null;
+};
+
+/** What a client has turned off. No setup = the workspace setup. */
+export type ClientFieldSetup = {
+  client_id: string;
+  hidden_builtins: string[];
+  hidden_options: string[];
+  hidden_fields: string[];
+};
 
 /** Client files, attachments and links on a task. Team only. */
 export type TaskFile = {

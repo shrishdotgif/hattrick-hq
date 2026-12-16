@@ -3,7 +3,8 @@ import { format } from "date-fns";
 import { requireTeam, getMyClients, getTeam, getUserId } from "@/lib/auth";
 import { fetchCalendarTasks } from "@/lib/queries";
 import { canSeeInternal } from "@/lib/permissions";
-import { getCampaigns, getTaskOptions } from "@/lib/fields";
+import { getTaskOptions } from "@/lib/fields";
+import { optionLabels } from "@/lib/field-setup";
 import { columnFor, monthRange } from "@/lib/calendar";
 import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
@@ -17,17 +18,15 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   const field = columnFor(g("date"));
   const me = await requireTeam();
   const internal = canSeeInternal(me.role);
-  const [tasks, clients, team, options, campaigns] = await Promise.all([
+  const [tasks, clients, team, options] = await Promise.all([
     fetchCalendarTasks(field.column, from, to, {
       client: g("client"), category: g("category"), assignee: g("assignee"), platform: g("platform"), campaign: g("campaign"), meId, internal,
     }),
     getMyClients(),
     getTeam(),
     getTaskOptions(),
-    getCampaigns(),
   ]);
-  const clientIds = new Set(clients.map((c) => c.id));
-  const campaignNames = [...new Set(campaigns.filter((c) => clientIds.has(c.client_id) && (!g("client") || c.client_id === g("client"))).map((c) => c.campaign))];
+  const clientIds = new Set(g("client") ? [g("client")!] : clients.map((c) => c.id));
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -36,8 +35,8 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
           <CalendarFilters
             clients={clients}
             team={team}
-            platforms={options.filter((o) => o.kind === "platform").map((o) => o.label)}
-            campaigns={campaignNames}
+            platforms={optionLabels("platform", options, clientIds)}
+            campaigns={optionLabels("campaign", options, clientIds)}
             showInternal={internal}
             categories={internal && g("client") === "internal" ? options.filter((o) => o.kind === "category").map((o) => o.label) : []}
           />

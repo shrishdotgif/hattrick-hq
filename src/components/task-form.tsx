@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { createTask, deleteTask, updateTask } from "@/app/actions/tasks";
 import { PRIORITIES, statusesFor } from "@/lib/constants";
-import type { Client, CustomValue, Profile, Task, TaskField, TaskOption } from "@/lib/types";
+import type { Client, ClientFieldSetup, CustomValue, Profile, Task, TaskField, TaskOption } from "@/lib/types";
+import { resolveSetup } from "@/lib/field-setup";
 import { canSeeInternal, type Role } from "@/lib/permissions";
 import { ChipSelect, PeopleSelect, type ChipOption } from "./chip-select";
 
@@ -22,16 +23,15 @@ type Props = {
   options?: TaskOption[];
   /** Custom fields admins added. */
   fields?: TaskField[];
-  /** Campaigns already used, to suggest per client. */
-  campaigns?: { client_id: string; campaign: string }[];
+  /** Each customised client's setup; the form shows what the chosen client uses. */
+  setups?: ClientFieldSetup[];
   /** The signed-in person's role; fields it doesn't allow are locked. */
   perms?: Role | null;
 };
 
-const optionsOf = (options: TaskOption[], kind: TaskOption["kind"]): ChipOption[] =>
-  options.filter((o) => o.kind === kind).map((o) => ({ value: o.label, label: o.label, color: o.color }));
+const asChips = (options: TaskOption[]): ChipOption[] => options.map((o) => ({ value: o.label, label: o.label, color: o.color }));
 
-export function TaskForm({ task, clients, team, defaultClientId, canDelete, options = [], fields = [], campaigns = [], perms }: Props) {
+export function TaskForm({ task, clients, team, defaultClientId, canDelete, options = [], fields = [], setups = [], perms }: Props) {
   // Editing an existing task needs "Edit task details"; a new task only needs "Create tasks".
   const lock = !!task && perms ? !perms.edit_tasks : false;
   const canSignOff = perms ? perms.approve_status : true;
@@ -43,7 +43,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
   const canInternal = perms ? canSeeInternal(perms) : false;
   const [internal, setInternal] = useState(task ? task.internal : defaultClientId === "internal" && canInternal);
   const [clientId, setClientId] = useState(task?.client_id ?? (defaultClientId !== "internal" ? defaultClientId : "") ?? "");
-  const categories = optionsOf(options, "category").map((o) => o.value);
+  const categories = options.filter((o) => o.kind === "category").map((o) => o.label);
   if (task?.category && !categories.includes(task.category)) categories.push(task.category);
   const statuses = statusesFor(internal);
   const [assignees, setAssignees] = useState<string[]>(task?.assignee_ids ?? []);
@@ -58,11 +58,15 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
     setDirty(true);
   };
 
-  const formats = optionsOf(options, "format");
+  // Fields and choices follow the client picked (internal tasks use the workspace setup). Values for fields that client doesn't use are kept, just not shown.
+  const setup = resolveSetup(internal ? null : clientId, options, fields, setups);
+  const show = setup.shows;
+  const optionsOf = (kind: TaskOption["kind"]) => asChips(setup.options(kind));
+  const formats = optionsOf("format");
   const currentFormat = task?.content_type;
   if (currentFormat && !formats.some((f) => f.value === currentFormat)) formats.push({ value: currentFormat, label: currentFormat });
-  const liveFields = fields.filter((f) => !f.archived || (task?.custom?.[f.id] ?? null) !== null);
-  const clientCampaigns = campaigns.filter((c) => c.client_id === clientId).map((c) => c.campaign);
+  const liveFields = setup.fields.filter((f) => !f.archived || (task?.custom?.[f.id] ?? null) !== null);
+  const clientCampaigns = setup.options("campaign").map((o) => o.label);
 
   async function onSubmit(form: FormData) {
     setError(null);
@@ -140,7 +144,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
             </select>
           </div>
         )}
-        {!internal && (
+        {!internal && show("campaign") && (
         <div className="col-span-2">
           <label className="label">Campaign / series</label>
           <input
@@ -198,18 +202,25 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
           <label className="label">Publish date</label>
           <input type="date" name="publish_date" disabled={lock} defaultValue={task?.publish_date ?? ""} className="input" />
         </div>
+        {show("delivery_date") && (
         <div>
           <label className="label">Delivery date</label>
           <input type="date" name="delivery_date" disabled={lock} defaultValue={task?.delivery_date ?? ""} className="input" />
         </div>
+        )}
+        {show("shoot_date") && (
         <div>
           <label className="label">Shoot date</label>
           <input type="date" name="shoot_date" disabled={lock} defaultValue={task?.shoot_date ?? ""} className="input" />
         </div>
+        )}
+        {show("platforms") && (
         <div className="col-span-2">
           <label className="label">Platforms</label>
-          <ChipSelect name="platforms" options={optionsOf(options, "platform")} value={platforms} onChange={touch(setPlatforms)} disabled={lock} placeholder="Pick platforms" />
+          <ChipSelect name="platforms" options={optionsOf("platform")} value={platforms} onChange={touch(setPlatforms)} disabled={lock} placeholder="Pick platforms" />
         </div>
+        )}
+        {show("format") && (
         <div>
           <label className="label">Format</label>
           <select name="content_type" disabled={lock} defaultValue={task?.content_type ?? ""} className="input">
@@ -219,21 +230,28 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
             ))}
           </select>
         </div>
+        )}
+        {show("sizes") && (
         <div>
           <label className="label">Sizes</label>
-          <ChipSelect name="sizes" options={optionsOf(options, "size")} value={sizes} onChange={touch(setSizes)} disabled={lock} placeholder="9:16, 4:5…" colored={false} />
+          <ChipSelect name="sizes" options={optionsOf("size")} value={sizes} onChange={touch(setSizes)} disabled={lock} placeholder="9:16, 4:5…" colored={false} />
         </div>
+        )}
           </>
         )}
+        {show("tags") && (
         <div className="col-span-2">
           <label className="label">Tags</label>
-          <ChipSelect name="tags" options={optionsOf(options, "tag")} value={tags} onChange={touch(setTags)} disabled={lock} placeholder="Add tags" />
+          <ChipSelect name="tags" options={optionsOf("tag")} value={tags} onChange={touch(setTags)} disabled={lock} placeholder="Add tags" />
         </div>
+        )}
+        {show("reviewers") && (
         <div className="col-span-2">
           <label className="label">Reviewers</label>
           <PeopleSelect name="reviewer_ids" people={team} value={reviewers} onChange={touch(setReviewers)} disabled={lock} placeholder="Who signs off internally" />
         </div>
-        {!internal && (
+        )}
+        {!internal && show("live_url") && (
         <div className="col-span-2">
           <label className="label">Live post link</label>
           <input name="live_url" disabled={lock} defaultValue={task?.live_url ?? ""} placeholder="Paste the published URL" className="input" />
