@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowRight, CalendarClock, CheckSquare, Clock, Hourglass
 import { requireTeam, getUserId, displayName } from "@/lib/auth";
 import { fetchTasks, fetchTasksInRange } from "@/lib/queries";
 import { TaskTable } from "@/components/task-table";
-import { ClientDot, StatusBadge } from "@/components/badges";
+import { ClientMark, StatusBadge } from "@/components/badges";
 import { EmptyState } from "@/components/empty-state";
 import { fmtDate, isOverdue } from "@/lib/dates";
 
@@ -105,7 +105,7 @@ export default async function Home() {
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium text-zinc-900">{t.title}</div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500">
-                        {t.client && <ClientDot color={t.client.color} className="!h-2 !w-2" />}
+                        {t.client && <ClientMark client={t.client} size={t.client.logo_key ? 14 : 8} />}
                         <span className="truncate">
                           {t.client?.name} {t.platforms?.length > 0 && `· ${t.platforms.join(" + ")}`}
                         </span>

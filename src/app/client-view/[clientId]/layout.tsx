@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireTeam, displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ArrowLeft, Bell, CalendarDays, Eye, LogOut } from "lucide-react";
+import { ClientAvatar } from "@/components/badges";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import type { Profile } from "@/lib/types";
 
@@ -47,9 +48,7 @@ export default async function ClientViewLayout({ children, params }: LayoutProps
       <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/85 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 md:px-8">
           <Link href={`/client-view/${clientId}`} className="flex min-w-0 items-center gap-2.5">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-sm font-semibold text-white shadow-xs" style={{ background: client.color }}>
-              {client.name.slice(0, 1).toUpperCase()}
-            </span>
+            <ClientAvatar client={client} size={32} />
             <span className="min-w-0 leading-tight">
               <span className="block truncate text-[15px] font-semibold tracking-tight">{client.name}</span>
               <span className="block text-[11px] text-zinc-500">with Hattrick</span>

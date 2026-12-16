@@ -32,20 +32,71 @@ export function PriorityBadge({ priority }: { priority: string }) {
   );
 }
 
-export function ClientDot({ color, className = "" }: { color: string; className?: string }) {
+export function ClientDot({ color, className = "", style }: { color: string; className?: string; style?: React.CSSProperties }) {
   return (
     <span
       className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white ${className}`}
-      style={{ background: color, boxShadow: `0 0 0 1px ${color}33` }}
+      style={{ background: color, boxShadow: `0 0 0 1px ${color}33`, ...style }}
     />
   );
 }
 
-export function ClientTag({ name, color }: { name: string; color: string }) {
+type ClientLike = { id: string; name?: string; color: string; logo_key?: string | null };
+
+/** Where a client's logo is served from. The file name in the query string changes with each upload, so browsers pick up a new logo straight away. */
+export function clientLogoUrl(c: { id: string; logo_key?: string | null }) {
+  if (!c.logo_key) return null;
+  return `/api/client-logo/${c.id}?v=${encodeURIComponent(c.logo_key.split("/").pop() ?? "")}`;
+}
+
+/** The client's logo when it has one, otherwise its colour dot. */
+export function ClientMark({ client, size = 10, className = "" }: { client: ClientLike; size?: number; className?: string }) {
+  const src = clientLogoUrl(client);
+  if (!src) return <ClientDot color={client.color} className={className} {...(size !== 10 ? { style: { width: size, height: size } } : {})} />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={client.name ?? ""}
+      width={size}
+      height={size}
+      className={`inline-block shrink-0 rounded-full bg-white object-cover ring-1 ring-black/5 ${className}`}
+      style={{ width: size, height: size, boxShadow: `0 0 0 1.5px ${client.color}` }}
+    />
+  );
+}
+
+/** A larger rounded-square badge for page headers: the client's logo, or its initial on its colour. */
+export function ClientAvatar({ client, size = 32 }: { client: ClientLike & { name: string }; size?: number }) {
+  const src = clientLogoUrl(client);
+  const radius = Math.round(size / 4);
+  if (src)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt={client.name}
+        width={size}
+        height={size}
+        className="shrink-0 bg-white object-cover shadow-xs ring-1 ring-zinc-900/10"
+        style={{ width: size, height: size, borderRadius: radius }}
+      />
+    );
+  return (
+    <span
+      className="grid shrink-0 place-items-center font-semibold text-white shadow-xs"
+      style={{ width: size, height: size, borderRadius: radius, background: client.color, fontSize: Math.round(size * 0.4) }}
+    >
+      {client.name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+export function ClientTag({ client }: { client: ClientLike & { name: string } }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700">
-      <ClientDot color={color} />
-      <span className="truncate">{name}</span>
+      <ClientMark client={client} size={client.logo_key ? 16 : 10} />
+      <span className="truncate">{client.name}</span>
     </span>
   );
 }
@@ -64,9 +115,9 @@ export function InternalTag({ category }: { category?: string | null }) {
 }
 
 /** A task's client, or Internal for internal tasks. */
-export function TaskOwnerTag({ task }: { task: { internal?: boolean; category?: string | null; client: { name: string; color: string } | null } }) {
+export function TaskOwnerTag({ task }: { task: { internal?: boolean; category?: string | null; client: (ClientLike & { name: string }) | null } }) {
   if (task.internal) return <InternalTag category={task.category} />;
-  return task.client ? <ClientTag name={task.client.name} color={task.client.color} /> : null;
+  return task.client ? <ClientTag client={task.client} /> : null;
 }
 
 // Deterministic, soft avatar colours so people are easy to tell apart.

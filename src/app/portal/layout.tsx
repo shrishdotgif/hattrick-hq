@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Bell, CalendarDays, LogOut } from "lucide-react";
 import { getMe, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { signOut } from "@/app/actions/misc";
-import { Avatar } from "@/components/badges";
+import { Avatar, ClientAvatar } from "@/components/badges";
 import { LogoMark } from "@/components/logo";
 
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
@@ -16,9 +16,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 md:px-8">
           <Link href="/portal" className="flex min-w-0 items-center gap-2.5">
             {single ? (
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-sm font-semibold text-white shadow-xs" style={{ background: single.color }}>
-                {single.name.slice(0, 1).toUpperCase()}
-              </span>
+              <ClientAvatar client={single} size={32} />
             ) : (
               <LogoMark size={32} />
             )}

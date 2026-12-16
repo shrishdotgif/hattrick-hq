@@ -4,7 +4,7 @@ import { Bell, Briefcase, CalendarDays, CheckSquare, Home, ListTodo, LogOut, Plu
 import { requireTeam, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { canManageAnything, canSeeInternal } from "@/lib/permissions";
 import { NavLink, TabLink } from "@/components/nav-link";
-import { Avatar, ClientDot } from "@/components/badges";
+import { Avatar, ClientDot, ClientMark } from "@/components/badges";
 import { Logo, LogoMark } from "@/components/logo";
 import { signOut } from "@/app/actions/misc";
 
@@ -62,7 +62,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
             {clients.map((c) => (
               <NavLink key={c.id} href={`/clients/${c.id}`}>
                 <span className="grid h-4 w-4 shrink-0 place-items-center">
-                  <ClientDot color={c.color} />
+                  <ClientMark client={c} size={c.logo_key ? 16 : 10} />
                 </span>
                 <span className="truncate">{c.name}</span>
               </NavLink>

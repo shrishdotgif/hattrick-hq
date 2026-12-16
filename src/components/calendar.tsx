@@ -11,6 +11,7 @@ import { moveTaskDate } from "@/app/actions/tasks";
 import { statusMeta } from "@/lib/constants";
 import { DATE_FIELDS } from "@/lib/calendar";
 import { EmptyState } from "./empty-state";
+import { ClientMark } from "./badges";
 
 export type CalTask = {
   id: string;
@@ -20,7 +21,7 @@ export type CalTask = {
   platforms: string[];
   content_type: string | null;
   date: string; // yyyy-MM-dd for the chosen field
-  client: { name: string; color: string } | null;
+  client: { id: string; name: string; color: string; logo_key?: string | null } | null;
   /** Internal & ops task: drawn striped purple, always placed by its deadline. */
   internal?: boolean;
   category?: string | null;
@@ -224,6 +225,7 @@ export function Calendar({
                       </div>
                       <div className={`mt-0.5 flex items-center gap-1 truncate ${t.internal ? "text-violet-700" : "text-zinc-500"}`}>
                         <span className={`chip-dot ${statusMeta(t.status).dot}`} />
+                        {showClient && !t.internal && t.client?.logo_key && <ClientMark client={t.client} size={12} />}
                         <span className="truncate">
                           {t.internal
                             ? t.category ?? "Internal"

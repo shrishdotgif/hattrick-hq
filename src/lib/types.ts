@@ -13,7 +13,16 @@ export type Profile = {
   role?: Role | null;
 };
 
-export type Client = { id: string; name: string; color: string; archived: boolean };
+export type Client = {
+  id: string;
+  name: string;
+  color: string;
+  archived: boolean;
+  logo_key: string | null;
+  contact_name: string | null;
+  contact_email: string | null;
+  website: string | null;
+};
 
 export type Task = {
   id: string;

@@ -37,7 +37,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
             </Link>
           ) : (
             <Link href={`/clients/${task.client_id}`} className="rounded-md px-1 py-0.5 transition hover:bg-zinc-100">
-              {task.client && <ClientTag name={task.client.name} color={task.client.color} />}
+              {task.client && <ClientTag client={task.client} />}
             </Link>
           )}
           <ChevronRight className="h-3.5 w-3.5 text-zinc-300" />

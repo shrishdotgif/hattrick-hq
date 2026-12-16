@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requirePerm } from "@/lib/auth";
 import { sendEmail, siteUrl } from "@/lib/email";
+import { deleteObject, signUpload, storageConfigured } from "@/lib/storage";
 import { cleanJobRole } from "@/lib/constants";
 import { DELETE_SCOPES, ROLE_FIELDS, type Role } from "@/lib/permissions";
 
@@ -46,6 +47,58 @@ export async function updateClientAccount(id: string, patch: { name?: string; co
   const supabase = await createClient();
   const { error } = await supabase.from("clients").update(patch).eq("id", id);
   if (error) return { error: error.message };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const LOGO_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+const clean = (v: FormDataEntryValue | null) => String(v ?? "").trim() || null;
+
+/** A signed link the browser uses to upload a new client logo straight to storage. */
+export async function requestClientLogoUpload(clientId: string, input: { filename: string; mime: string; size: number }) {
+  await requirePerm("manage_clients");
+  if (!storageConfigured()) return { error: "File storage is not configured yet (see README: Cloudflare R2)" };
+  if (!/^image\/(png|jpe?g|webp|gif|svg\+xml)$/.test(input.mime)) return { error: "Use a PNG, JPG, WebP, GIF or SVG image" };
+  if (input.size > LOGO_MAX_BYTES) return { error: "Logo must be under 5 MB" };
+  const ext = (input.filename.match(/\.([a-zA-Z0-9]{1,5})$/)?.[1] ?? "img").toLowerCase();
+  const key = `clients/${clientId}/logo-${crypto.randomUUID()}.${ext}`;
+  const url = await signUpload(key);
+  return { url, key };
+}
+
+/** Saves the Edit client form: name, colour, logo and contact details. */
+export async function saveClientDetails(clientId: string, form: FormData) {
+  await requirePerm("manage_clients");
+  const name = String(form.get("name") ?? "").trim();
+  if (!name) return { error: "Name is required" };
+  const color = String(form.get("color") ?? "");
+  if (!/^#[0-9a-fA-F]{6}$/.test(color)) return { error: "Pick a colour" };
+  const contact_email = clean(form.get("contact_email"));
+  if (contact_email && !/^\S+@\S+\.\S+$/.test(contact_email)) return { error: "Enter a valid contact email" };
+  let website = clean(form.get("website"));
+  if (website && !/^https?:\/\//i.test(website)) website = `https://${website}`;
+
+  const supabase = await createClient();
+  const { data: current } = await supabase.from("clients").select("logo_key").eq("id", clientId).maybeSingle();
+  if (!current) return { error: "Client not found" };
+
+  // "keep" leaves the logo as it is, "" removes it, anything else is a freshly uploaded file.
+  const logo = String(form.get("logo_key") ?? "keep");
+  let logo_key: string | null = current.logo_key;
+  if (logo !== "keep") {
+    if (logo && !logo.startsWith(`clients/${clientId}/logo-`)) return { error: "Invalid logo upload" };
+    logo_key = logo || null;
+  }
+
+  const { error } = await supabase
+    .from("clients")
+    .update({ name, color, logo_key, contact_name: clean(form.get("contact_name")), contact_email, website })
+    .eq("id", clientId);
+  if (error) return { error: error.message };
+  // Tidy up the old logo file; not worth failing the save over.
+  if (current.logo_key && current.logo_key !== logo_key) {
+    await deleteObject(current.logo_key).catch(() => {});
+  }
   revalidatePath("/", "layout");
   return { ok: true };
 }

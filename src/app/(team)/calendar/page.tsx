@@ -8,7 +8,7 @@ import { optionLabels } from "@/lib/field-setup";
 import { columnFor, monthRange } from "@/lib/calendar";
 import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
-import { ClientDot, INTERNAL_COLOR } from "@/components/badges";
+import { ClientDot, ClientMark, INTERNAL_COLOR } from "@/components/badges";
 
 export default async function CalendarPage({ searchParams }: PageProps<"/calendar">) {
   const meId = await getUserId();
@@ -35,7 +35,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
             {clients.map((c) => (
               <span key={c.id} className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600">
-                <ClientDot color={c.color} /> {c.name}
+                <ClientMark client={c} size={c.logo_key ? 16 : 10} /> {c.name}
               </span>
             ))}
             {internal && (

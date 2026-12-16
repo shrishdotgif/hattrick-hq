@@ -5,12 +5,12 @@ import type { Client, Profile, Task } from "@/lib/types";
 import { FINISHED_STATUSES } from "@/lib/constants";
 
 export type TaskRow = Task & {
-  client: Pick<Client, "id" | "name" | "color"> | null;
+  client: Pick<Client, "id" | "name" | "color" | "logo_key"> | null;
   assignee: Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role"> | null;
 };
 
 export const TASK_SELECT =
-  "*, client:clients(id,name,color), assignee:profiles!tasks_assignee_id_fkey(id,full_name,email,avatar_url,job_role)";
+  "*, client:clients(id,name,color,logo_key), assignee:profiles!tasks_assignee_id_fkey(id,full_name,email,avatar_url,job_role)";
 
 export type TaskFilters = {
   client?: string; // uuid | "internal" | "clients"

@@ -14,8 +14,9 @@ import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
 import { TaskFilters } from "@/components/task-filters";
 import { TaskTable } from "@/components/task-table";
-import { Avatar } from "@/components/badges";
-import type { Profile } from "@/lib/types";
+import { Avatar, ClientAvatar } from "@/components/badges";
+import { EditClientButton } from "@/components/edit-client-button";
+import type { Client, Profile } from "@/lib/types";
 
 export default async function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
   const { id } = await params;
@@ -121,12 +122,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       <div className="card overflow-hidden">
         <div className="h-1.5" style={{ background: client.color }} />
         <div className="flex flex-wrap items-center gap-4 p-5">
-          <span
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-lg font-semibold text-white shadow-xs"
-            style={{ background: client.color }}
-          >
-            {client.name.slice(0, 1).toUpperCase()}
-          </span>
+          <ClientAvatar client={client} size={48} />
           <div className="min-w-0">
             <h1 className="page-title truncate">{client.name}</h1>
             <div className="mt-1.5 flex items-center gap-2">
@@ -148,6 +144,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
               {tab("list", "Tasks", <ListTodo />)}
               {tab("fields", "Fields", <SlidersHorizontal />)}
             </div>
+            {me.role?.manage_clients && <EditClientButton client={client as Client} />}
             <Link href={`/client-view/${id}`} className="btn-secondary" title="See this client's dashboard and calendar as they see it">
               <Eye className="h-4 w-4" /> Client view
             </Link>
