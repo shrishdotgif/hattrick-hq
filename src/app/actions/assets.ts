@@ -19,7 +19,7 @@ export async function requestUpload(input: { taskId: string; filename: string; m
   if (!task) return { error: "Task not found" };
   const safe = input.filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
   const key = `tasks/${input.taskId}/${crypto.randomUUID()}-${safe}`;
-  const url = await signUpload(key, input.mime);
+  const url = await signUpload(key);
   return { url, key };
 }
 

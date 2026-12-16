@@ -55,14 +55,20 @@ export function storageConfigured() {
   return Boolean(env("S3_ENDPOINT") && env("S3_BUCKET") && env("S3_ACCESS_KEY_ID") && env("S3_SECRET_ACCESS_KEY"));
 }
 
-export async function signUpload(key: string, contentType: string) {
-  return getSignedUrl(s3(), new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: contentType }), {
-    expiresIn: 60 * 30,
-  });
+// The upload link signs nothing but the address, and the browser sends the file with no
+// extra headers (not even Content-Type). That keeps the bucket's CORS check down to
+// "is this website allowed to PUT", so AllowedHeaders can't be the thing that's wrong.
+// The file type is stored in our database and given back when the file is downloaded.
+export async function signUpload(key: string) {
+  return getSignedUrl(s3(), new PutObjectCommand({ Bucket: bucket(), Key: key }), { expiresIn: 60 * 30 });
 }
 
-export async function signDownload(key: string) {
-  return getSignedUrl(s3(), new GetObjectCommand({ Bucket: bucket(), Key: key }), { expiresIn: 60 * 60 * 6 });
+export async function signDownload(key: string, contentType?: string | null) {
+  return getSignedUrl(
+    s3(),
+    new GetObjectCommand({ Bucket: bucket(), Key: key, ResponseContentType: contentType || undefined }),
+    { expiresIn: 60 * 60 * 6 },
+  );
 }
 
 export async function deleteObject(key: string) {
@@ -92,7 +98,6 @@ export async function explainUploadFailure(uploadUrl: string, origin: string, co
       headers: {
         Origin: origin,
         "Access-Control-Request-Method": "PUT",
-        "Access-Control-Request-Headers": "content-type",
       },
       signal: AbortSignal.timeout(8000),
       cache: "no-store",
@@ -102,23 +107,19 @@ export async function explainUploadFailure(uploadUrl: string, origin: string, co
   }
   const body = (await res.text().catch(() => "")).slice(0, 500);
   const allowOrigin = res.headers.get("access-control-allow-origin");
-  const allowHeaders = (res.headers.get("access-control-allow-headers") ?? "").toLowerCase();
   const allowMethods = (res.headers.get("access-control-allow-methods") ?? "").toUpperCase();
 
   if (/NoSuchBucket/i.test(body)) {
     return `The bucket "${bucket()}" was not found at ${endpoint}. Check S3_BUCKET and S3_ENDPOINT in Vercel (EU buckets need the .eu. address).`;
   }
   if (!allowOrigin) {
-    return `The bucket's CORS policy doesn't allow uploads from ${origin} (storage answered ${res.status}). In Cloudflare → R2 → ${bucket()} → Settings → CORS policy, make sure "${origin}" is listed exactly (no slash at the end), PUT is an allowed method and "content-type" is an allowed header, then wait a minute and try again.`;
+    return `The bucket's CORS policy doesn't allow uploads from ${origin} (storage answered ${res.status}). In Cloudflare → R2 → ${bucket()} → Settings → CORS policy, make sure "${origin}" is listed exactly under AllowedOrigins (no slash at the end) and PUT is under AllowedMethods, click Save, then wait a minute and try again.`;
   }
   if (allowOrigin !== "*" && allowOrigin !== origin) {
     return `The bucket's CORS policy allows ${allowOrigin} but this page is ${origin}. Add "${origin}" to AllowedOrigins.`;
   }
   if (allowMethods && !allowMethods.includes("PUT")) {
     return `The bucket's CORS policy doesn't allow PUT. Add "PUT" to AllowedMethods.`;
-  }
-  if (allowHeaders && allowHeaders !== "*" && !allowHeaders.split(/\s*,\s*/).includes("content-type")) {
-    return `The bucket's CORS policy doesn't allow the Content-Type header. Set AllowedHeaders to ["content-type"].`;
   }
   return `The storage CORS settings look correct, so the upload was probably blocked on this computer (a VPN, firewall or browser extension) or the connection dropped. File type: ${contentType || "unknown"}. Try again on another network or browser.`;
 }

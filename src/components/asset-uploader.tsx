@@ -10,11 +10,11 @@ function putWithProgress(url: string, file: File, onProgress: (p: number) => voi
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
-    xhr.setRequestHeader("Content-Type", file.type);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status})`)));
     xhr.onerror = () => reject(new Error(BLOCKED));
-    xhr.send(file);
+    // Send the bytes without a Content-Type header so the bucket's CORS check stays simple.
+    xhr.send(file.slice(0, file.size, ""));
   });
 }
 
