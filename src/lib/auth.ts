@@ -3,6 +3,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { mergeJobRoles } from "@/lib/constants";
+import { canManageAnything, legacyRole, sortRoles, type BoolPerm, type Role } from "@/lib/permissions";
 import type { Client, Profile } from "@/lib/types";
 
 /**
@@ -17,13 +18,21 @@ export const getUserId = cache(async (): Promise<string> => {
   return id;
 });
 
-/** Current user's profile, or redirect to /login. Cached per request. */
+/** Current user's profile with their role, or redirect to /login. Cached per request. */
 export const getMe = cache(async (): Promise<Profile> => {
   const id = await getUserId();
   const supabase = await createClient();
-  const { data: profile } = await supabase.from("profiles").select("*").eq("id", id).single();
+  const { data, error } = await supabase.from("profiles").select("*, role:roles(*)").eq("id", id).single();
+  let profile = data as Profile | null;
+  if (error && !profile) {
+    // Before the roles migration has run there is no roles table yet.
+    const { data: plain } = await supabase.from("profiles").select("*").eq("id", id).single();
+    profile = plain as Profile | null;
+  }
   if (!profile) redirect("/login?error=no_profile");
-  return profile as Profile;
+  if (profile.kind === "team" && !profile.role) profile.role = legacyRole(profile.app_role);
+  if (profile.kind !== "team") profile.role = null;
+  return profile;
 });
 
 export async function requireTeam() {
@@ -32,11 +41,26 @@ export async function requireTeam() {
   return me;
 }
 
-export async function requireAdmin() {
+/** Signed-in team member whose role allows any of these. */
+export async function requirePerm(...perms: BoolPerm[]) {
   const me = await requireTeam();
-  if (me.app_role !== "admin") redirect("/");
+  if (!perms.some((p) => me.role?.[p])) redirect("/");
   return me;
 }
+
+/** Anyone who can open Team & clients (people, clients or roles). */
+export async function requireAdmin() {
+  const me = await requireTeam();
+  if (!canManageAnything(me.role)) redirect("/");
+  return me;
+}
+
+/** All roles, Admin first. Empty before the roles migration has run. */
+export const getRoles = cache(async (): Promise<Role[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase.from("roles").select("*");
+  return sortRoles((data ?? []) as Role[]);
+});
 
 /** Clients the current user may see (RLS does the filtering). */
 export const getMyClients = cache(async (): Promise<Client[]> => {
@@ -52,17 +76,14 @@ export const getTeam = cache(async (): Promise<Profile[]> => {
   return (data ?? []) as Profile[];
 });
 
-/** Custom roles admins added (empty if the job_roles migration hasn't run yet). */
-export const getCustomJobRoles = cache(async (): Promise<string[]> => {
-  const supabase = await createClient();
-  const { data } = await supabase.from("job_roles").select("name").order("name");
-  return (data ?? []).map((r: { name: string }) => r.name);
-});
-
-/** Every internal role to offer in pickers: built-in, custom, and any already in use. */
+/** Role names to offer on tasks and in filters (plus any already in use). */
 export const getJobRoles = cache(async (): Promise<string[]> => {
-  const [custom, team] = await Promise.all([getCustomJobRoles(), getTeam()]);
-  return mergeJobRoles([...custom, ...team.map((p) => p.job_role)]);
+  const [roles, team] = await Promise.all([getRoles(), getTeam()]);
+  if (!roles.length) return mergeJobRoles(team.map((p) => p.job_role));
+  const names = roles.map((r) => r.name);
+  const seen = new Set(names.map((n) => n.toLowerCase()));
+  for (const p of team) if (p.job_role && !seen.has(p.job_role.toLowerCase())) names.push(p.job_role);
+  return names;
 });
 
 export function displayName(p: Pick<Profile, "full_name" | "email"> | null | undefined) {

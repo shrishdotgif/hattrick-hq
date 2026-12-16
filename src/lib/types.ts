@@ -1,3 +1,5 @@
+import type { Role } from "./permissions";
+
 export type Profile = {
   id: string;
   email: string;
@@ -6,6 +8,9 @@ export type Profile = {
   kind: "team" | "client";
   app_role: "admin" | "manager" | "member";
   job_role: string | null;
+  role_id?: string | null;
+  /** The person's role and what it allows (loaded for the signed-in user). */
+  role?: Role | null;
 };
 
 export type Client = { id: string; name: string; color: string; archived: boolean };

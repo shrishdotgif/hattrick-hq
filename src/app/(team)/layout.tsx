@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireTeam, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
+import { canManageAnything } from "@/lib/permissions";
 import { NavLink } from "@/components/nav-link";
 import { Avatar, ClientDot } from "@/components/badges";
 import { signOut } from "@/app/actions/misc";
@@ -23,7 +24,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
               Notifications
               {!!unread && <span className="ml-auto rounded-full bg-red-500 px-1.5 text-xs font-semibold text-white">{unread}</span>}
             </NavLink>
-            {me.app_role === "admin" && <NavLink href="/admin">Team & clients</NavLink>}
+            {canManageAnything(me.role) && <NavLink href="/admin">Team & clients</NavLink>}
             <div className="px-2.5 pb-1 pt-5 text-xs font-medium uppercase tracking-wide text-zinc-400">Clients</div>
             {clients.length === 0 && <p className="px-2.5 text-xs text-zinc-400">No clients assigned yet.</p>}
             {clients.map((c) => (
@@ -38,7 +39,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
           <Avatar profile={me} size={28} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium">{displayName(me)}</div>
-            <div className="truncate text-xs text-zinc-500">{me.job_role ?? me.app_role}</div>
+            <div className="truncate text-xs text-zinc-500">{me.role?.name ?? me.job_role ?? me.app_role}</div>
           </div>
           <form action={signOut}>
             <button className="btn-ghost !px-1.5 text-xs" title="Sign out">
@@ -48,7 +49,7 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
         </div>
       </aside>
       <div className="min-w-0 flex-1">
-        <MobileNav unread={unread} isAdmin={me.app_role === "admin"} />
+        <MobileNav unread={unread} isAdmin={canManageAnything(me.role)} />
         <main className="mx-auto max-w-7xl p-4 md:p-8">{children}</main>
         {modal}
       </div>

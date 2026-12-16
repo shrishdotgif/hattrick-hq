@@ -67,7 +67,7 @@ export function TaskFilters({
       )}
       <select className={sel} value={sp.get("role") ?? ""} onChange={(e) => set("role", e.target.value)}>
         <option value="">All roles</option>
-        {mergeJobRoles([...roles, sp.get("role")]).map((r) => (
+        {(roles.length ? [...new Set([...roles, sp.get("role") ?? ""].filter(Boolean))] : mergeJobRoles([sp.get("role")])).map((r) => (
           <option key={r}>{r}</option>
         ))}
       </select>

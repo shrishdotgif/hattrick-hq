@@ -22,6 +22,8 @@ export default async function TeamAssetPage({ params, searchParams }: PageProps<
       taskTitle={taskData.task.title}
       backHref={`/tasks/${id}`}
       isTeam
+      canUpload={!!me.role?.upload_files}
+      canApprove={!!me.role?.approve_files}
     />
   );
 }

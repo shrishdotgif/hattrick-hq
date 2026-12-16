@@ -101,8 +101,9 @@ export async function moveTaskDate(id: string, field: "publish_date" | "delivery
 
 export async function deleteTask(id: string) {
   const supabase = await createClient();
-  const { error } = await supabase.from("tasks").delete().eq("id", id);
+  const { error, count } = await supabase.from("tasks").delete({ count: "exact" }).eq("id", id);
   if (error) return { error: error.message };
+  if (!count) return { error: "Your role can't delete this task" };
   revalidatePath("/", "layout");
   redirect("/tasks");
 }

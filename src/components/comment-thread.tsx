@@ -18,6 +18,7 @@ export function CommentThread({
   canChooseVisibility,
   defaultVisibility = "internal",
   readOnly = false,
+  canDeleteOthers = false,
 }: {
   taskId: string;
   comments: Comment[];
@@ -27,6 +28,8 @@ export function CommentThread({
   defaultVisibility?: "internal" | "client";
   /** Client-view preview: show the thread without reply boxes. */
   readOnly?: boolean;
+  /** The signed-in person's role may delete other people's comments. */
+  canDeleteOthers?: boolean;
 }) {
   const [tab, setTab] = useState<"internal" | "client">(canChooseVisibility ? defaultVisibility : "client");
   const byId = new Map(people.map((p) => [p.id, p]));
@@ -61,10 +64,10 @@ export function CommentThread({
         {roots.length === 0 && <p className="text-sm text-zinc-400">No comments yet.</p>}
         {roots.map((c) => (
           <div key={c.id}>
-            <CommentItem c={c} author={byId.get(c.author_id)} me={me} />
+            <CommentItem c={c} author={byId.get(c.author_id)} me={me} canDeleteOthers={canDeleteOthers} />
             <div className="ml-9 mt-2 space-y-2 border-l border-zinc-100 pl-3">
               {replies(c.id).map((r) => (
-                <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} />
+                <CommentItem key={r.id} c={r} author={byId.get(r.author_id)} me={me} canDeleteOthers={canDeleteOthers} />
               ))}
               {!readOnly && <Composer taskId={taskId} visibility={tab} people={mentionable} parentId={c.id} compact />}
             </div>
@@ -89,6 +92,7 @@ export function CommentItem({
   extra,
   onClick,
   active,
+  canDeleteOthers = false,
 }: {
   c: Comment;
   author: Person | undefined;
@@ -96,6 +100,7 @@ export function CommentItem({
   extra?: React.ReactNode;
   onClick?: () => void;
   active?: boolean;
+  canDeleteOthers?: boolean;
 }) {
   const [pending, start] = useTransition();
   const name = author ? author.full_name || author.email.split("@")[0] : "Hattrick team";
@@ -124,7 +129,7 @@ export function CommentItem({
                 {c.resolved ? "Reopen" : "Resolve"}
               </button>
             )}
-            {c.author_id === me.id && (
+            {(c.author_id === me.id || canDeleteOthers) && (
               <button
                 disabled={pending}
                 className="text-zinc-500 hover:text-red-600"
