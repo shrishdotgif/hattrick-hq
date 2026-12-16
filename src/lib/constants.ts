@@ -27,6 +27,30 @@ export const JOB_ROLES = [
   "Other",
 ];
 
+/** Tidy a typed role name: trim, single spaces, max 40 characters. */
+export function cleanJobRole(raw: string) {
+  return raw.replace(/\s+/g, " ").trim().slice(0, 40);
+}
+
+/**
+ * Built-in roles plus any custom ones, without duplicates (ignoring case),
+ * custom roles sorted in before "Other".
+ */
+export function mergeJobRoles(extra: (string | null | undefined)[]) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (r: string | null | undefined) => {
+    const name = cleanJobRole(r ?? "");
+    if (!name || seen.has(name.toLowerCase())) return;
+    seen.add(name.toLowerCase());
+    out.push(name);
+  };
+  JOB_ROLES.filter((r) => r !== "Other").forEach(add);
+  [...extra].sort((a, b) => (a ?? "").localeCompare(b ?? "")).forEach(add);
+  add("Other");
+  return out;
+}
+
 export const PLATFORMS = ["Instagram", "Facebook", "LinkedIn", "X", "YouTube", "TikTok", "Pinterest", "Website", "Other"];
 
 export const CONTENT_TYPES = ["Post", "Carousel", "Reel", "Story", "Video", "Blog", "Ad", "Other"];

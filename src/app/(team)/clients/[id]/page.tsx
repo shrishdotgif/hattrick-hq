@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
-import { requireTeam, getTeam, getUserId } from "@/lib/auth";
+import { requireTeam, getTeam, getUserId, getJobRoles } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchTasks, fetchTasksInRange, readFilters } from "@/lib/queries";
 import { columnFor, monthRange } from "@/lib/calendar";
@@ -23,7 +23,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const meId = await getUserId();
   const supabase = await createClient();
   // Fetch the client, its people, the team and the tasks all at once.
-  const [, { data: client }, { data: memberRows }, team, tasks] = await Promise.all([
+  const [, { data: client }, { data: memberRows }, team, tasks, roles] = await Promise.all([
     requireTeam(),
     supabase.from("clients").select("*").eq("id", id).maybeSingle(),
     supabase
@@ -34,6 +34,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     view === "list"
       ? fetchTasks({ ...readFilters(sp), client: id }, meId)
       : fetchTasksInRange(field.column, from, to, { client: id, assignee: g("assignee"), meId }),
+    getJobRoles(),
   ]);
   if (!client) notFound();
   const members = (memberRows ?? []).map((r) => r.profile as unknown as Profile).filter(Boolean);
@@ -52,7 +53,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     body = (
       <div className="space-y-4">
         <Suspense>
-          <TaskFilters clients={[]} team={team} hide={["client"]} />
+          <TaskFilters clients={[]} team={team} roles={roles} hide={["client"]} />
         </Suspense>
         <TaskTable tasks={tasks} showClient={false} />
       </div>

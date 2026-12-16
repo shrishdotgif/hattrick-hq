@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { mergeJobRoles } from "@/lib/constants";
 import type { Client, Profile } from "@/lib/types";
 
 /**
@@ -49,6 +50,19 @@ export const getTeam = cache(async (): Promise<Profile[]> => {
   const supabase = await createClient();
   const { data } = await supabase.from("profiles").select("*").eq("kind", "team").order("full_name");
   return (data ?? []) as Profile[];
+});
+
+/** Custom roles admins added (empty if the job_roles migration hasn't run yet). */
+export const getCustomJobRoles = cache(async (): Promise<string[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase.from("job_roles").select("name").order("name");
+  return (data ?? []).map((r: { name: string }) => r.name);
+});
+
+/** Every internal role to offer in pickers: built-in, custom, and any already in use. */
+export const getJobRoles = cache(async (): Promise<string[]> => {
+  const [custom, team] = await Promise.all([getCustomJobRoles(), getTeam()]);
+  return mergeJobRoles([...custom, ...team.map((p) => p.job_role)]);
 });
 
 export function displayName(p: Pick<Profile, "full_name" | "email"> | null | undefined) {

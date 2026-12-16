@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from "react";
 import {
-  createClientAccount, deleteInvite, inviteUser, removeUser, setMembership, updateClientAccount, updateProfile,
+  addJobRole, createClientAccount, deleteInvite, deleteJobRole, inviteUser, removeUser, setMembership, updateClientAccount,
+  updateProfile,
 } from "@/app/actions/admin";
-import { CLIENT_COLORS, JOB_ROLES } from "@/lib/constants";
+import { CLIENT_COLORS } from "@/lib/constants";
 import type { Client, Profile } from "@/lib/types";
 import { Avatar, ClientDot } from "./badges";
 
@@ -31,12 +32,16 @@ export function AdminPanel({
   people,
   members,
   invites,
+  roles,
+  customRoles,
 }: {
   meId: string;
   clients: Client[];
   people: Profile[];
   members: { client_id: string; user_id: string }[];
   invites: Invite[];
+  roles: string[];
+  customRoles: string[];
 }) {
   const [tab, setTab] = useState<"people" | "clients" | "invite">("people");
   const active = clients.filter((c) => !c.archived);
@@ -57,9 +62,9 @@ export function AdminPanel({
           </button>
         ))}
       </div>
-      {tab === "people" && <People meId={meId} people={people} clients={active} isMember={isMember} />}
+      {tab === "people" && <People meId={meId} people={people} clients={active} isMember={isMember} roles={roles} />}
       {tab === "clients" && <Clients clients={clients} people={people} isMember={isMember} />}
-      {tab === "invite" && <InviteForm clients={active} invites={invites} />}
+      {tab === "invite" && <InviteForm clients={active} invites={invites} roles={roles} customRoles={customRoles} />}
     </div>
   );
 }
@@ -69,11 +74,13 @@ function People({
   people,
   clients,
   isMember,
+  roles,
 }: {
   meId: string;
   people: Profile[];
   clients: Client[];
   isMember: (c: string, u: string) => boolean;
+  roles: string[];
 }) {
   const { pending, error, run } = useAction();
   return (
@@ -127,7 +134,7 @@ function People({
                       className="input !w-auto !py-1 text-xs"
                     >
                       <option value="">—</option>
-                      {JOB_ROLES.map((r) => (
+                      {roles.map((r) => (
                         <option key={r}>{r}</option>
                       ))}
                     </select>
@@ -260,10 +267,24 @@ function Clients({
   );
 }
 
-function InviteForm({ clients, invites }: { clients: Client[]; invites: Invite[] }) {
+const NEW_ROLE = "__new__";
+
+function InviteForm({
+  clients,
+  invites,
+  roles,
+  customRoles,
+}: {
+  clients: Client[];
+  invites: Invite[];
+  roles: string[];
+  customRoles: string[];
+}) {
   const { pending, error, run } = useAction();
   const [kind, setKind] = useState<"team" | "client">("team");
   const [done, setDone] = useState<string | null>(null);
+  const [role, setRole] = useState("");
+  const [newRole, setNewRole] = useState("");
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       <form
@@ -272,9 +293,15 @@ function InviteForm({ clients, invites }: { clients: Client[]; invites: Invite[]
           e.preventDefault();
           const form = e.currentTarget;
           const f = new FormData(form);
+          if (role === NEW_ROLE) {
+            f.set("job_role", newRole);
+            f.set("new_job_role", "1");
+          }
           run(() => inviteUser(f), () => {
             setDone(String(f.get("email")));
             form.reset();
+            setRole("");
+            setNewRole("");
           });
         }}
       >
@@ -311,13 +338,31 @@ function InviteForm({ clients, invites }: { clients: Client[]; invites: Invite[]
             </div>
             <div>
               <label className="label">Role</label>
-              <select name="job_role" className="input">
+              <select name="job_role" className="input" value={role} onChange={(e) => setRole(e.target.value)}>
                 <option value="">—</option>
-                {JOB_ROLES.map((r) => (
+                {roles.map((r) => (
                   <option key={r}>{r}</option>
                 ))}
+                <option value={NEW_ROLE}>+ Add a new role…</option>
               </select>
             </div>
+            {role === NEW_ROLE && (
+              <div className="col-span-2">
+                <label className="label">New role name</label>
+                <input
+                  value={newRole}
+                  onChange={(e) => setNewRole(e.target.value)}
+                  required
+                  maxLength={40}
+                  autoFocus
+                  placeholder="e.g. Motion designer"
+                  className="input"
+                />
+                <p className="mt-1 text-xs text-zinc-500">
+                  Saved to your role list so you can pick it next time. It&apos;s a label only: access still comes from the level on the left.
+                </p>
+              </div>
+            )}
           </div>
         )}
         <div>
@@ -360,6 +405,60 @@ function InviteForm({ clients, invites }: { clients: Client[]; invites: Invite[]
             </div>
           ))}
         </div>
+      </div>
+      <RoleManager customRoles={customRoles} />
+    </div>
+  );
+}
+
+function RoleManager({ customRoles }: { customRoles: string[] }) {
+  const { pending, error, run } = useAction();
+  const [name, setName] = useState("");
+  return (
+    <div className="card space-y-3 p-5 lg:col-span-2">
+      <div>
+        <h2 className="font-semibold">Internal roles</h2>
+        <p className="text-xs text-zinc-500">
+          Your own roles, on top of the built-in ones. They show up in invites, the People tab, task forms and filters.
+        </p>
+      </div>
+      <form
+        className="flex flex-wrap gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => addJobRole(name), () => setName(""));
+        }}
+      >
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          maxLength={40}
+          placeholder="e.g. Community manager"
+          className="input !w-64"
+        />
+        <button disabled={pending} className="btn">
+          Add role
+        </button>
+      </form>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <div className="flex flex-wrap gap-1.5">
+        {customRoles.length === 0 && <span className="text-xs text-zinc-400">No custom roles yet.</span>}
+        {customRoles.map((r) => (
+          <span key={r} className="inline-flex items-center gap-1 rounded-full border border-zinc-200 py-0.5 pl-2.5 pr-1 text-xs">
+            {r}
+            <button
+              type="button"
+              disabled={pending}
+              aria-label={`Remove ${r}`}
+              title="Remove from the list (people who have it keep it)"
+              onClick={() => run(() => deleteJobRole(r))}
+              className="rounded-full px-1 text-zinc-400 hover:text-red-600"
+            >
+              ×
+            </button>
+          </span>
+        ))}
       </div>
     </div>
   );

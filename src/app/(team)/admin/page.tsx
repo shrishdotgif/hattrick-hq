@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { getCustomJobRoles, getJobRoles, requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { AdminPanel } from "@/components/admin-panel";
 import type { Client, Profile } from "@/lib/types";
@@ -6,11 +6,13 @@ import type { Client, Profile } from "@/lib/types";
 export default async function AdminPage() {
   const me = await requireAdmin();
   const supabase = await createClient();
-  const [{ data: clients }, { data: people }, { data: members }, { data: invites }] = await Promise.all([
+  const [{ data: clients }, { data: people }, { data: members }, { data: invites }, roles, customRoles] = await Promise.all([
     supabase.from("clients").select("*").order("name"),
     supabase.from("profiles").select("*").order("kind", { ascending: false }).order("full_name"),
     supabase.from("client_members").select("client_id,user_id"),
     supabase.from("invites").select("*").order("created_at", { ascending: false }),
+    getJobRoles(),
+    getCustomJobRoles(),
   ]);
   return (
     <div className="space-y-2">
@@ -24,6 +26,8 @@ export default async function AdminPage() {
         people={(people ?? []) as Profile[]}
         members={members ?? []}
         invites={invites ?? []}
+        roles={roles}
+        customRoles={customRoles}
       />
     </div>
   );
