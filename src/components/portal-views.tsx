@@ -60,7 +60,7 @@ export async function PortalHome({
                   <StatusBadge status={t.status} />
                 </div>
                 <div className="mt-1 text-xs text-zinc-500">
-                  {[t.platform, t.content_type, t.publish_date && `Publishes ${fmtDate(t.publish_date, "EEE d MMM")}`]
+                  {[(t.platforms ?? []).join(" + "), t.content_type, t.publish_date && `Publishes ${fmtDate(t.publish_date, "EEE d MMM")}`]
                     .filter(Boolean)
                     .join(" · ")}
                   {showClient && t.client && ` · ${t.client.name}`}
@@ -86,7 +86,7 @@ export async function PortalHome({
               title: t.title,
               status: t.status,
               priority: t.priority,
-              platform: t.platform,
+              platforms: t.platforms ?? [],
               content_type: t.content_type,
               date: t.publish_date!,
               client: t.client,
@@ -138,7 +138,7 @@ export async function PortalPost({
           <h1 className="text-2xl font-semibold tracking-tight">{task.title}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-zinc-500">
             <StatusBadge status={task.status} />
-            {task.platform && <span>{task.platform}</span>}
+            {task.platforms?.length > 0 && <span>{task.platforms.join(" + ")}</span>}
             {task.content_type && <span>· {task.content_type}</span>}
             {task.publish_date && <span>· Publishes {fmtDate(task.publish_date, "EEEE d MMMM")}</span>}
           </div>

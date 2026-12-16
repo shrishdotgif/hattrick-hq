@@ -5,6 +5,7 @@ import { format } from "date-fns";
 import { requireTeam, getTeam, getUserId, getJobRoles } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchTasks, fetchTasksInRange, readFilters } from "@/lib/queries";
+import { getCampaigns, getTaskOptions } from "@/lib/fields";
 import { columnFor, monthRange } from "@/lib/calendar";
 import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
@@ -23,7 +24,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const meId = await getUserId();
   const supabase = await createClient();
   // Fetch the client, its people, the team and the tasks all at once.
-  const [, { data: client }, { data: memberRows }, team, tasks, roles] = await Promise.all([
+  const [, { data: client }, { data: memberRows }, team, tasks, roles, options, allCampaigns] = await Promise.all([
     requireTeam(),
     supabase.from("clients").select("*").eq("id", id).maybeSingle(),
     supabase
@@ -33,9 +34,16 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     getTeam(),
     view === "list"
       ? fetchTasks({ ...readFilters(sp), client: id }, meId)
-      : fetchTasksInRange(field.column, from, to, { client: id, assignee: g("assignee"), meId }),
+      : fetchTasksInRange(field.column, from, to, {
+          client: id, assignee: g("assignee"), platform: g("platform"), campaign: g("campaign"), meId,
+        }),
     getJobRoles(),
+    getTaskOptions(),
+    getCampaigns(),
   ]);
+  const platforms = options.filter((o) => o.kind === "platform").map((o) => o.label);
+  const tags = options.filter((o) => o.kind === "tag").map((o) => o.label);
+  const campaigns = allCampaigns.filter((c) => c.client_id === id).map((c) => c.campaign);
   if (!client) notFound();
   const members = (memberRows ?? []).map((r) => r.profile as unknown as Profile).filter(Boolean);
 
@@ -53,7 +61,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     body = (
       <div className="space-y-4">
         <Suspense>
-          <TaskFilters clients={[]} team={team} roles={roles} hide={["client"]} />
+          <TaskFilters clients={[]} team={team} roles={roles} platforms={platforms} tags={tags} campaigns={campaigns} hide={["client"]} />
         </Suspense>
         <TaskTable tasks={tasks} showClient={false} />
       </div>
@@ -62,7 +70,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     body = (
       <div className="space-y-3">
         <Suspense>
-          <CalendarFilters team={team} />
+          <CalendarFilters team={team} platforms={platforms} campaigns={campaigns} />
         </Suspense>
         <Suspense>
           <Calendar
@@ -76,7 +84,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
               title: t.title,
               status: t.status,
               priority: t.priority,
-              platform: t.platform,
+              platforms: t.platforms ?? [],
               content_type: t.content_type,
               date: t[field.column]!,
               client: t.client,

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireTeam, getMyClients, getTeam, getJobRoles, displayName } from "@/lib/auth";
+import { requireTeam, getMyClients, getTeam, displayName } from "@/lib/auth";
+import { getCampaigns, getTaskFields, getTaskOptions } from "@/lib/fields";
+import { TaskFiles } from "@/components/task-files";
 import { loadTask, mergePeople } from "@/lib/task-data";
 import { TaskForm, TitleEditor } from "@/components/task-form";
 import { CommentThread } from "@/components/comment-thread";
@@ -14,9 +16,11 @@ import { CopyLinkButton } from "@/components/copy-link-button";
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
 export async function TaskDetail({ id, fullPage = false }: { id: string; fullPage?: boolean }) {
   // Everything the pop-up needs is fetched at once rather than in turn.
-  const [me, data, clients, team, roles] = await Promise.all([requireTeam(), loadTask(id), getMyClients(), getTeam(), getJobRoles()]);
+  const [me, data, clients, team, options, fields, campaigns] = await Promise.all([
+    requireTeam(), loadTask(id), getMyClients(), getTeam(), getTaskOptions(), getTaskFields(), getCampaigns(),
+  ]);
   if (!data) notFound();
-  const { task, comments, assets, commentCounts, captions, clientPeople } = data;
+  const { task, comments, assets, commentCounts, captions, clientPeople, files } = data;
   const people = mergePeople(team, clientPeople);
   const byId = new Map(people.map((p) => [p.id, p]));
   const canDelete = canDeleteTask(me.role, task.created_by, me.id);
@@ -56,7 +60,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
           {task.caption && (
             <section className="card p-5">
               <div className="mb-2 flex items-center justify-between">
-                <h2 className="font-semibold">Caption</h2>
+                <h2 className="font-semibold">Copy + caption</h2>
                 {captions.length > 1 && (
                   <details className="relative text-xs text-zinc-500">
                     <summary className="cursor-pointer">{captions.length} versions</summary>
@@ -77,19 +81,31 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
             </section>
           )}
           <section className="card p-5">
-            <h2 className="mb-3 font-semibold">Assets</h2>
+            <h2 className="mb-3 font-semibold">
+              Deliverables <span className="text-xs font-normal text-zinc-500">· what the client reviews</span>
+            </h2>
             <div className="space-y-4">
               <AssetGrid assets={assets} hrefBase={`/tasks/${task.id}/assets/`} commentCounts={commentCounts} />
               {canUpload && <AssetUploader taskId={task.id} />}
             </div>
           </section>
+          <TaskFiles taskId={task.id} files={files} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} />
           <section className="card p-5">
             <h2 className="mb-3 font-semibold">Comments</h2>
             <CommentThread taskId={task.id} comments={comments} people={people} me={me} canChooseVisibility canDeleteOthers={!!me.role?.delete_comments} />
           </section>
         </div>
         <aside className="card h-fit p-5">
-          <TaskForm task={task} clients={clients} team={team} canDelete={canDelete} roles={roles} perms={me.role} />
+          <TaskForm
+            task={task}
+            clients={clients}
+            team={team}
+            canDelete={canDelete}
+            options={options}
+            fields={fields}
+            campaigns={campaigns}
+            perms={me.role}
+          />
         </aside>
       </div>
     </div>

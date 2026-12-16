@@ -6,9 +6,13 @@ import type { Client, Profile } from "@/lib/types";
 export function CalendarFilters({
   clients,
   team,
+  platforms = [],
+  campaigns = [],
 }: {
   clients?: Pick<Client, "id" | "name">[];
   team: Pick<Profile, "id" | "full_name" | "email">[];
+  platforms?: string[];
+  campaigns?: string[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -41,6 +45,22 @@ export function CalendarFilters({
           </option>
         ))}
       </select>
+      {platforms.length > 0 && (
+        <select className={sel} value={sp.get("platform") ?? ""} onChange={(e) => set("platform", e.target.value)}>
+          <option value="">Any platform</option>
+          {platforms.map((p) => (
+            <option key={p}>{p}</option>
+          ))}
+        </select>
+      )}
+      {campaigns.length > 0 && (
+        <select className={sel} value={sp.get("campaign") ?? ""} onChange={(e) => set("campaign", e.target.value)}>
+          <option value="">Any campaign</option>
+          {campaigns.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }

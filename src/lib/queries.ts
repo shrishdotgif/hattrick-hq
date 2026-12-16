@@ -14,7 +14,10 @@ export const TASK_SELECT =
 export type TaskFilters = {
   client?: string;
   assignee?: string; // uuid | "me" | "none"
-  role?: string;
+  role?: string; // tasks where anyone assigned has this role
+  platform?: string;
+  tag?: string;
+  campaign?: string;
   priority?: string;
   status?: string; // value | "open" (default) | "all"
   deadline?: string; // overdue | today | week | none
@@ -28,6 +31,9 @@ export function readFilters(sp: Record<string, string | string[] | undefined>): 
     client: g("client"),
     assignee: g("assignee"),
     role: g("role"),
+    platform: g("platform"),
+    tag: g("tag"),
+    campaign: g("campaign"),
     priority: g("priority"),
     status: g("status"),
     deadline: g("deadline"),
@@ -42,10 +48,19 @@ export async function fetchTasks(f: TaskFilters, meId: string, extra?: { clientV
   const supabase = await createClient();
   let q = supabase.from("tasks").select(TASK_SELECT);
   if (f.client) q = q.eq("client_id", f.client);
-  if (f.assignee === "me") q = q.eq("assignee_id", meId);
-  else if (f.assignee === "none") q = q.is("assignee_id", null);
-  else if (f.assignee) q = q.eq("assignee_id", f.assignee);
-  if (f.role) q = q.eq("job_role", f.role);
+  if (f.assignee === "me") q = q.contains("assignee_ids", [meId]);
+  else if (f.assignee === "none") q = q.eq("assignee_ids", "{}");
+  else if (f.assignee) q = q.contains("assignee_ids", [f.assignee]);
+  if (f.role) {
+    // Role lives on each person, so find the people with it first.
+    const { data: people } = await supabase.from("profiles").select("id").eq("kind", "team").eq("job_role", f.role);
+    const ids = (people ?? []).map((p) => p.id as string);
+    if (!ids.length) return [];
+    q = q.overlaps("assignee_ids", ids);
+  }
+  if (f.platform) q = q.contains("platforms", [f.platform]);
+  if (f.tag) q = q.contains("tags", [f.tag]);
+  if (f.campaign) q = q.eq("campaign", f.campaign);
   if (f.priority) q = q.in("priority", f.priority.split(","));
   if (!f.status || f.status === "open") q = q.not("status", "in", "(published)");
   else if (f.status !== "all") q = q.in("status", f.status.split(","));
@@ -83,13 +98,15 @@ export async function fetchTasksInRange(
   field: "publish_date" | "delivery_date" | "deadline",
   from: string,
   to: string,
-  opts: { client?: string; assignee?: string; clientVisibleOnly?: boolean; meId?: string },
+  opts: { client?: string; assignee?: string; platform?: string; campaign?: string; clientVisibleOnly?: boolean; meId?: string },
 ) {
   const supabase = await createClient();
   let q = supabase.from("tasks").select(TASK_SELECT).gte(field, from).lte(field, to);
   if (opts.client) q = q.eq("client_id", opts.client);
-  if (opts.assignee === "me" && opts.meId) q = q.eq("assignee_id", opts.meId);
-  else if (opts.assignee) q = q.eq("assignee_id", opts.assignee);
+  if (opts.assignee === "me" && opts.meId) q = q.contains("assignee_ids", [opts.meId]);
+  else if (opts.assignee && opts.assignee !== "me") q = q.contains("assignee_ids", [opts.assignee]);
+  if (opts.platform) q = q.contains("platforms", [opts.platform]);
+  if (opts.campaign) q = q.eq("campaign", opts.campaign);
   if (opts.clientVisibleOnly) q = q.eq("client_visible", true);
   const { data, error } = await q.order(field).limit(1000);
   if (error) throw new Error(error.message);
