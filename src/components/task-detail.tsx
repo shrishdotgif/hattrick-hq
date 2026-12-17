@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { requireTeam, getMyClients, getTeam, displayName } from "@/lib/auth";
 import { getFieldConfig } from "@/lib/fields";
 import { TaskFiles } from "@/components/task-files";
+import { TaskVault } from "@/components/task-vault";
+import { Suspense } from "react";
 import { loadTask, mergePeople } from "@/lib/task-data";
 import { TaskForm, TitleEditor } from "@/components/task-form";
 import { CommentThread } from "@/components/comment-thread";
@@ -116,6 +118,11 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
             </div>
           </section>
           <TaskFiles taskId={task.id} files={files} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} />
+          {task.client_id && !task.internal && (
+            <Suspense>
+              <TaskVault taskId={task.id} clientId={task.client_id} canEdit={!!me.role?.edit_tasks || canUpload} />
+            </Suspense>
+          )}
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">

@@ -4,14 +4,16 @@ import { signDownload } from "@/lib/storage";
 
 const TEXT_LIMIT = 2 * 1024 * 1024;
 
-// Opens or downloads a client file / attachment through a short-lived signed link.
+// Opens or downloads a client file / attachment / client vault file through a short-lived signed link.
 // Only the team can read task_files (RLS), so clients get "Not found".
 //   ?download  save with the original name
 //   ?text      the first 2 MB as plain text, for previewing subtitles, notes and the like
 export async function GET(req: Request, ctx: RouteContext<"/api/files/[id]">) {
   const { id } = await ctx.params;
   const supabase = await createClient();
-  const { data: f } = await supabase.from("task_files").select("name, storage_key, mime").eq("id", id).maybeSingle();
+  let { data: f } = await supabase.from("task_files").select("name, storage_key, mime").eq("id", id).maybeSingle();
+  // Not a task file: it may be a file in a client's vault (also team only).
+  if (!f) ({ data: f } = await supabase.from("client_files").select("name, storage_key, mime").eq("id", id).maybeSingle());
   if (!f?.storage_key) return new NextResponse("Not found", { status: 404 });
   const params = new URL(req.url).searchParams;
 

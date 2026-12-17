@@ -15,10 +15,13 @@ const SECTIONS: { kind: Kind | "link"; title: string; hint: string }[] = [
   { kind: "link", title: "Links", hint: "Drive folders, references, inspiration" },
 ];
 
+/** Anything served by /api/files/[id]: task files and client vault files. */
+export type PreviewFile = Pick<TaskFile, "id" | "name" | "mime" | "size_bytes">;
+
 const TEXT_EXT = /\.(txt|srt|vtt|csv|md|json|xml|html?|css|js|ts|log|ass|ssa|sbv|rtf)$/i;
 
 /** How a file can be shown on the page. */
-function previewKind(f: TaskFile): "image" | "video" | "audio" | "pdf" | "text" | null {
+export function previewKind(f: PreviewFile): "image" | "video" | "audio" | "pdf" | "text" | null {
   const m = f.mime ?? "";
   if (m.startsWith("image/") && !/photoshop|tiff/.test(m)) return "image";
   if (m.startsWith("video/")) return "video";
@@ -28,7 +31,7 @@ function previewKind(f: TaskFile): "image" | "video" | "audio" | "pdf" | "text" 
   return null;
 }
 
-function fmtSize(n: number | null) {
+export function fmtSize(n: number | null) {
   if (!n) return "";
   if (n < 1024) return `${n} B`;
   if (n < 1024 ** 2) return `${(n / 1024).toFixed(0)} KB`;
@@ -36,7 +39,7 @@ function fmtSize(n: number | null) {
   return `${(n / 1024 ** 3).toFixed(2)} GB`;
 }
 
-function ext(name: string) {
+export function ext(name: string) {
   const m = /\.([a-z0-9]{1,5})$/i.exec(name);
   return m ? m[1].toUpperCase() : "FILE";
 }
@@ -312,7 +315,7 @@ function Links({ taskId, links, canEdit, meId }: { taskId: string; links: TaskFi
   );
 }
 
-function Preview({ file, onClose }: { file: TaskFile; onClose: () => void }) {
+export function Preview({ file, onClose }: { file: PreviewFile; onClose: () => void }) {
   const kind = previewKind(file);
   const src = `/api/files/${file.id}`;
   const [text, setText] = useState<string | null>(null);
@@ -370,7 +373,7 @@ function Preview({ file, onClose }: { file: TaskFile; onClose: () => void }) {
   );
 }
 
-function DownloadIcon() {
+export function DownloadIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
@@ -378,7 +381,7 @@ function DownloadIcon() {
   );
 }
 
-function LinkIcon() {
+export function LinkIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-zinc-400" aria-hidden="true">
       <path d="M10 13a5 5 0 007.07 0l3-3a5 5 0 00-7.07-7.07l-1 1M14 11a5 5 0 00-7.07 0l-3 3a5 5 0 007.07 7.07l1-1" />

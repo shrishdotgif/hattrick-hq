@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
-import { CalendarDays, Eye, ListTodo, Plus, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, Eye, FolderOpen, KeyRound, ListTodo, Plus, SlidersHorizontal } from "lucide-react";
 import { requireTeam, getTeam, getUserId, getJobRoles, getMyClients } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchTasks, fetchTasksInRange, readFilters } from "@/lib/queries";
@@ -16,12 +16,15 @@ import { TaskFilters } from "@/components/task-filters";
 import { TaskTable } from "@/components/task-table";
 import { Avatar, ClientAvatar } from "@/components/badges";
 import { EditClientButton } from "@/components/edit-client-button";
-import type { Client, Profile } from "@/lib/types";
+import { ClientVault } from "@/components/client-vault";
+import { ClientLogins } from "@/components/client-logins";
+import { vaultKeyConfigured } from "@/lib/vault-crypto";
+import type { Client, ClientLogin, Profile, VaultFile, VaultFolder } from "@/lib/types";
 
 export default async function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
   const { id } = await params;
   const sp = await searchParams;
-  const view = sp.view === "list" ? "list" : sp.view === "fields" ? "fields" : "calendar";
+  const view = (["list", "fields", "files", "logins"] as const).find((v) => v === sp.view) ?? "calendar";
   const g = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const { base, from, to } = monthRange(g("m"));
   const field = columnFor(g("date"));
@@ -36,7 +39,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       .select("profile:profiles(id,full_name,email,avatar_url,kind,job_role)")
       .eq("client_id", id),
     getTeam(),
-    view === "fields"
+    view === "fields" || view === "files" || view === "logins"
       ? Promise.resolve([])
       : view === "list"
       ? fetchTasks({ ...readFilters(sp), client: id }, meId)
@@ -67,8 +70,40 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     </Link>
   );
 
+  const canSeeLogins = !!me.role?.view_logins;
   let body: React.ReactNode;
-  if (view === "fields") {
+  if (view === "files") {
+    const [{ data: folders, error: e1 }, { data: files, error: e2 }] = await Promise.all([
+      supabase.from("client_folders").select("*").eq("client_id", id).order("name"),
+      supabase.from("client_files").select("*").eq("client_id", id).order("name"),
+    ]);
+    body = e1 || e2 ? (
+      <VaultSetupNote />
+    ) : (
+      <ClientVault
+        key={id}
+        clientId={id}
+        folders={(folders ?? []) as VaultFolder[]}
+        files={(files ?? []) as VaultFile[]}
+        canEdit={!!me.role?.upload_files}
+        meId={me.id}
+        initialFolder={g("folder") ?? null}
+      />
+    );
+  } else if (view === "logins") {
+    if (!canSeeLogins) {
+      body = <p className="card p-5 text-sm text-zinc-600">Your role can&apos;t see client logins. Ask an admin to turn on “See and edit client logins” for your role.</p>;
+    } else {
+      // The encrypted password stays on the server; the page only learns whether one is saved.
+      const { data, error } = await supabase
+        .from("client_logins")
+        .select("id,client_id,platform,username,url,notes,updated_at,secret")
+        .eq("client_id", id)
+        .order("platform");
+      const logins: ClientLogin[] = (data ?? []).map(({ secret, ...l }) => ({ ...l, has_secret: !!secret }) as ClientLogin);
+      body = error ? <VaultSetupNote /> : <ClientLogins clientId={id} logins={logins} keyConfigured={vaultKeyConfigured()} />;
+    }
+  } else if (view === "fields") {
     body = (
       <ClientFieldsSetup
         client={{ id: client.id, name: client.name }}
@@ -139,9 +174,11 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             </div>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto">
-            <div className="seg flex-1 sm:flex-none">
+            <div className="seg max-w-full flex-1 overflow-x-auto sm:flex-none">
               {tab("calendar", "Calendar", <CalendarDays />)}
               {tab("list", "Tasks", <ListTodo />)}
+              {tab("files", "Files", <FolderOpen />)}
+              {canSeeLogins && tab("logins", "Logins", <KeyRound />)}
               {tab("fields", "Fields", <SlidersHorizontal />)}
             </div>
             {me.role?.manage_clients && <EditClientButton client={client as Client} />}
@@ -155,6 +192,15 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
         </div>
       </div>
       {body}
+    </div>
+  );
+}
+
+function VaultSetupNote() {
+  return (
+    <div className="card p-5 text-sm text-zinc-600">
+      The client vault needs a one-time database update: run <code className="font-mono text-xs">supabase/migrations/0010_client_vault.sql</code> in
+      the Supabase SQL Editor, then reload this page.
     </div>
   );
 }
