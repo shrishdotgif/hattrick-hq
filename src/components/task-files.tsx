@@ -260,7 +260,7 @@ function FileList({
             const list = [...e.dataTransfer.files];
             if (list.length) upload(list);
           }}
-          className={`rounded-lg border border-dashed px-3 py-2.5 text-center text-sm ${drag ? "border-brand-400 bg-brand-50" : "border-zinc-300 bg-zinc-50/50 hover:border-zinc-400"}`}
+          className={`rounded-lg border border-dashed p-2 text-center text-sm ${drag ? "border-brand-400 bg-brand-50" : "border-zinc-300 bg-zinc-50/50 hover:border-zinc-400"}`}
         >
           <input
             ref={input}
@@ -298,6 +298,7 @@ function FileList({
               secondary={vaultButton}
             />
           )}
+          {!progress.length && vaultButton && <p className="mt-1.5 text-xs text-zinc-400">or drop files here</p>}
         </div>
       )}
       {error && <p className="text-xs text-rose-600">{error}</p>}
@@ -370,7 +371,7 @@ function Links({
             </div>
           </form>
         ) : (
-          <div className="rounded-lg border border-dashed border-zinc-300 bg-zinc-50/50 px-3 py-2.5 text-center text-sm transition hover:border-zinc-400">
+          <div className="rounded-lg border border-dashed border-zinc-300 bg-zinc-50/50 p-2 text-center text-sm transition hover:border-zinc-400">
             <AddChoices
               primary={
                 <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center justify-center gap-1 whitespace-nowrap font-medium text-zinc-600 hover:text-zinc-900">
@@ -388,8 +389,14 @@ function Links({
 
 /** One add button, or two side by side ("Upload" and "From vault") that stack when the column is narrow. */
 function AddChoices({ primary, secondary }: { primary: React.ReactNode; secondary: React.ReactNode }) {
-  if (!secondary) return <div className="truncate">{primary}</div>;
-  return <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-sm">{primary}{secondary}</div>;
+  if (!secondary) return <div className="truncate py-0.5">{primary}</div>;
+  // Two separate buttons, side by side when there's room and stacked when the column is narrow.
+  return (
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2 text-sm [&>*]:rounded-md [&>*]:border [&>*]:border-zinc-200 [&>*]:bg-white [&>*]:px-2.5 [&>*]:py-1.5 [&>*]:shadow-xs [&>*]:transition [&>*:hover]:border-zinc-300 [&>*:hover]:bg-zinc-50">
+      {primary}
+      {secondary}
+    </div>
+  );
 }
 
 /** "docs.google.com/document/…": the site plus the start of the path, short enough for one line. */
