@@ -74,7 +74,11 @@ export function NotificationsLive({
             n.actor_id
               ? supabase.from("profiles").select("full_name,email").eq("id", n.actor_id).maybeSingle()
               : Promise.resolve({ data: null }),
-            n.task_id ? supabase.from("tasks").select("title").eq("id", n.task_id).maybeSingle() : Promise.resolve({ data: null }),
+            n.task_id
+              ? supabase.from("tasks").select("title").eq("id", n.task_id).maybeSingle()
+              : n.ops_task_id
+                ? supabase.from("ops_tasks").select("title").eq("id", n.ops_task_id).maybeSingle()
+                : Promise.resolve({ data: null }),
           ]);
           const who = actor?.full_name || actor?.email?.split("@")[0] || "Someone";
           const toast = { id: n.id, ...words(n, who, task?.title ?? "a task") };

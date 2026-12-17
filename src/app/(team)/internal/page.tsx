@@ -1,67 +1,46 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { format } from "date-fns";
-import { requireTeam, getTeam, getUserId, getJobRoles } from "@/lib/auth";
-import { fetchTasks, fetchTasksInRange, readFilters } from "@/lib/queries";
+import { CheckCircle2, Columns3, List } from "lucide-react";
+import { requireTeam } from "@/lib/auth";
 import { getTaskOptions } from "@/lib/fields";
-import { monthRange } from "@/lib/calendar";
 import { canSeeInternal } from "@/lib/permissions";
-import { Calendar } from "@/components/calendar";
-import { CalendarFilters } from "@/components/calendar-filters";
-import { TaskFilters } from "@/components/task-filters";
-import { TaskTable } from "@/components/task-table";
-import { Plus } from "lucide-react";
+import { fetchOpsTasks, getOpsPeople, readOpsFilters, type OpsRow } from "@/lib/ops-data";
+import { groupOf } from "@/lib/ops";
 import { ClientDot, INTERNAL_COLOR } from "@/components/badges";
+import { EmptyState } from "@/components/empty-state";
+import { OpsToolbar } from "@/components/ops/ops-toolbar";
+import { OpsQuickAdd } from "@/components/ops/ops-quick-add";
+import { OpsList } from "@/components/ops/ops-list";
+import { OpsBoard } from "@/components/ops/ops-board";
 
-/** Internal & ops: agency work that belongs to no client. Never shown to clients. */
+/** Internal & ops: the agency's own to-dos (admin, finance, hiring…). Never shown to clients. */
 export default async function InternalPage({ searchParams }: PageProps<"/internal">) {
   const sp = await searchParams;
-  const view = sp.view === "calendar" ? "calendar" : "list";
-  const g = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
-  const category = g("category");
-  const [me, meId] = await Promise.all([requireTeam(), getUserId()]);
+  const me = await requireTeam();
   if (!canSeeInternal(me.role)) redirect("/");
-  const { base, from, to } = monthRange(g("m"));
-  const [team, tasks, roles, options] = await Promise.all([
-    getTeam(),
-    view === "list"
-      ? fetchTasks({ ...readFilters(sp), client: "internal" }, meId)
-      : fetchTasksInRange("deadline", from, to, { client: "internal", category, assignee: g("assignee"), meId }),
-    getJobRoles(),
-    getTaskOptions(),
-  ]);
+  const view = sp.view === "board" ? "board" : "list";
+  const f = readOpsFilters(sp);
+  let tasks: OpsRow[] = [];
+  let missing = false;
+  const [people, options] = await Promise.all([getOpsPeople(), getTaskOptions()]);
+  try {
+    tasks = await fetchOpsTasks(f, me.id);
+  } catch {
+    missing = true;
+  }
   const categories = options.filter((o) => o.kind === "category").map((o) => o.label);
-  const tags = options.filter((o) => o.kind === "tag").map((o) => o.label);
+  const open = tasks.filter((t) => t.status !== "done");
+  const overdue = open.filter((t) => groupOf(t) === "overdue").length;
+  const today = open.filter((t) => groupOf(t) === "today").length;
 
-  // Category chips keep the other filters and the view.
-  const chipHref = (c?: string) => {
+  const viewHref = (v: string) => {
     const next = new URLSearchParams();
-    for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && k !== "category") next.set(k, v);
-    if (c) next.set("category", c);
+    for (const [k, val] of Object.entries(sp)) if (typeof val === "string" && k !== "view") next.set(k, val);
+    if (v === "board") next.set("view", "board");
     const qs = next.toString();
     return `/internal${qs ? `?${qs}` : ""}`;
   };
-  const chip = (label: string, value?: string) => (
-    <Link
-      key={label}
-      href={chipHref(value)}
-      className={`rounded-full border px-3 py-1 text-sm font-medium transition ${
-        category === value ? "border-brand-200 bg-brand-50 text-brand-800" : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-900"
-      }`}
-    >
-      {label}
-    </Link>
-  );
-  const tab = (v: string, label: string) => (
-    <Link
-      href={`/internal${v === "calendar" ? "?view=calendar" : ""}`}
-      data-active={view === v}
-      className="seg-item"
-    >
-      {label}
-    </Link>
-  );
 
   return (
     <div className="space-y-5">
@@ -69,59 +48,52 @@ export default async function InternalPage({ searchParams }: PageProps<"/interna
         <ClientDot color={INTERNAL_COLOR} className="!h-4 !w-4" />
         <div>
           <h1 className="page-title">Internal &amp; ops</h1>
-          <p className="page-subtitle">Company tasks. Never shown to clients.</p>
+          <p className="page-subtitle">
+            The agency&rsquo;s own to-dos. Never shown to clients.
+            {!missing && (
+              <>
+                {" "}
+                {open.length} open
+                {overdue > 0 && <span className="font-medium text-rose-600"> · {overdue} overdue</span>}
+                {today > 0 && <span className="font-medium text-amber-700"> · {today} due today</span>}
+              </>
+            )}
+          </p>
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          <div className="seg">
-            {tab("list", "Tasks")}
-            {tab("calendar", "Calendar")}
-          </div>
-          <Link href="/tasks/new?client=internal" className="btn">
-            <Plus className="h-4 w-4" /> New task
+        <div className="ml-auto seg">
+          <Link href={viewHref("list")} data-active={view === "list"} className="seg-item inline-flex items-center gap-1.5">
+            <List className="h-4 w-4" /> List
+          </Link>
+          <Link href={viewHref("board")} data-active={view === "board"} className="seg-item inline-flex items-center gap-1.5">
+            <Columns3 className="h-4 w-4" /> Board
           </Link>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">
-        {chip("All")}
-        {categories.map((c) => chip(c, c))}
-      </div>
-      {view === "list" ? (
-        <div className="space-y-4">
-          <Suspense>
-            <TaskFilters clients={[]} team={team} roles={roles} tags={tags} hide={["client"]} />
-          </Suspense>
-          <TaskTable tasks={tasks} showClient={false} />
+
+      {missing ? (
+        <div className="card">
+          <EmptyState icon={CheckCircle2} title="One database update needed">
+            Run supabase/migrations/0010_ops_tasks.sql in the Supabase SQL Editor to turn on the new tracker. Your existing internal tasks move across automatically.
+          </EmptyState>
         </div>
       ) : (
-        <div className="space-y-3">
+        <>
+          <OpsQuickAdd categories={categories} meId={me.id} defaults={{ category: f.category }} />
           <Suspense>
-            <CalendarFilters team={team} />
+            <OpsToolbar categories={categories} people={people} />
           </Suspense>
-          <Suspense>
-            <Calendar
-              month={format(base, "yyyy-MM")}
-              field="deadline"
-              fields={["deadline"]}
-              linkBase="/tasks/"
-              canDrag
-              showClient={false}
-              tasks={tasks
-                .filter((t) => t.deadline)
-                .map((t) => ({
-                  id: t.id,
-                  title: t.title,
-                  status: t.status,
-                  priority: t.priority,
-                  platforms: [],
-                  content_type: null,
-                  date: t.deadline!,
-                  client: null,
-                  internal: true,
-                  category: t.category,
-                }))}
-            />
-          </Suspense>
-        </div>
+          {tasks.length === 0 ? (
+            <div className="card">
+              <EmptyState icon={CheckCircle2} title={f.mine ? "Nothing on your plate" : "No tasks here"}>
+                Add one above. Use #Category and !high to file it as you type.
+              </EmptyState>
+            </div>
+          ) : view === "board" ? (
+            <OpsBoard tasks={tasks} people={people} />
+          ) : (
+            <OpsList tasks={tasks} people={people} openDone={f.showDone} />
+          )}
+        </>
       )}
     </div>
   );

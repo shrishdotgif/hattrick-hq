@@ -21,6 +21,14 @@ export async function GET(req: Request, ctx: RouteContext<"/n/[id]">) {
     revalidatePath("/", "layout");
   }
   const { data: me } = await supabase.from("profiles").select("kind").eq("id", user.id).single();
+  if (me?.kind === "team") {
+    // Internal & ops tracker tasks, including ones moved over from the old internal tasks (same id).
+    if (n.ops_task_id) return NextResponse.redirect(`${origin}/internal/${n.ops_task_id}`);
+    if (n.task_id) {
+      const { data: moved } = await supabase.from("ops_tasks").select("id").eq("id", n.task_id).maybeSingle();
+      if (moved) return NextResponse.redirect(`${origin}/internal/${moved.id}`);
+    }
+  }
   const base = me?.kind === "client" ? "/portal/posts" : "/tasks";
   const path = n.asset_id ? `${base}/${n.task_id}/assets/${n.asset_id}` : n.task_id ? `${base}/${n.task_id}` : "/";
   return NextResponse.redirect(`${origin}${path}`);

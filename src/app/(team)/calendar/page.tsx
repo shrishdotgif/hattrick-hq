@@ -40,7 +40,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
             ))}
             {internal && (
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-700">
-                <ClientDot color={INTERNAL_COLOR} /> Internal &amp; ops (by deadline)
+                <ClientDot color={INTERNAL_COLOR} /> Internal &amp; ops (by due date)
               </span>
             )}
           </div>
