@@ -220,7 +220,7 @@ function FileList({
               className="min-w-0 flex-1 text-left"
               title={can ? "Preview" : "Download"}
             >
-              <span className="line-clamp-2 break-all font-medium text-zinc-900 hover:underline">{f.name}</span>
+              <span className="line-clamp-2 font-medium text-zinc-900 [overflow-wrap:anywhere] hover:underline">{f.name}</span>
               <span className="text-xs text-zinc-500">{fmtSize(f.size_bytes)}</span>
             </button>
             <a href={`/api/files/${f.id}?download`} className="shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900" aria-label={`Download ${f.name}`} title="Download">
@@ -319,8 +319,8 @@ function Links({
       {links.map((l) => (
         <div key={l.id} className="group flex items-center gap-2 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2 text-sm shadow-xs transition hover:border-zinc-300">
           <LinkIcon />
-          <a href={l.url!} target="_blank" rel="noreferrer" className="line-clamp-2 min-w-0 flex-1 break-all font-medium text-zinc-900 hover:underline" title={l.url!}>
-            {l.name}
+          <a href={l.url!} target="_blank" rel="noreferrer" className="min-w-0 flex-1" title={l.url!}>
+            <LinkLabel name={l.name} url={l.url!} />
           </a>
           {(canEdit || l.created_by === meId) && (
             <button
@@ -386,15 +386,42 @@ function Links({
   );
 }
 
-/** One add button, or two side by side ("From computer" | "From vault"). */
+/** One add button, or two side by side ("Upload" and "From vault") that stack when the column is narrow. */
 function AddChoices({ primary, secondary }: { primary: React.ReactNode; secondary: React.ReactNode }) {
   if (!secondary) return <div className="truncate">{primary}</div>;
+  return <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-sm">{primary}{secondary}</div>;
+}
+
+/** "docs.google.com/document/…": the site plus the start of the path, short enough for one line. */
+export function prettyUrl(url: string) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    const first = u.pathname.split("/").filter(Boolean)[0];
+    if (!first) return host;
+    const more = u.pathname.split("/").filter(Boolean).length > 1 || u.search;
+    return `${host}/${first.length > 24 ? `${first.slice(0, 24)}…` : first}${more ? "/…" : ""}`;
+  } catch {
+    return url.replace(/^https?:\/\/(www\.)?/, "");
+  }
+}
+
+/** A link's name on one line and its site underneath. A link saved without a name shows the short address instead of the raw URL. */
+function LinkLabel({ name, url }: { name: string; url: string }) {
+  const bare = url.replace(/^https?:\/\/(www\.)?/, "");
+  const unnamed = !name || name === url || bare.startsWith(name.replace(/…$/, ""));
+  const host = (() => {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  })();
   return (
-    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm">
-      {primary}
-      <span className="h-4 w-px bg-zinc-300" aria-hidden="true" />
-      {secondary}
-    </div>
+    <>
+      <span className="block truncate font-medium text-zinc-900 hover:underline">{unnamed ? host || prettyUrl(url) : name}</span>
+      <span className="block truncate text-xs text-zinc-500">{unnamed ? prettyUrl(url).slice(host.length) || "/" : host}</span>
+    </>
   );
 }
 
@@ -409,10 +436,10 @@ function VaultRows({ taskId, files, canEdit, onPreview }: { taskId: string; file
         <div key={f.id} className="group flex items-center gap-2 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2 text-sm shadow-xs transition hover:border-zinc-300">
           <VaultIcon file={f} size={28} />
           <button type="button" onClick={() => openVaultItem(f, onPreview)} className="min-w-0 flex-1 text-left" title={f.kind === "link" ? f.url! : "Open"}>
-            <span className="line-clamp-2 break-all font-medium text-zinc-900 hover:underline">{f.name}</span>
+            <span className="line-clamp-2 font-medium text-zinc-900 [overflow-wrap:anywhere] hover:underline">{f.name}</span>
             <span className="block truncate text-xs text-zinc-500">
               <span className="mr-1.5 rounded bg-amber-50 px-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700" title="Saved in the client's vault">Vault</span>
-              {f.kind === "link" ? f.url!.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40) : fmtSize(f.size_bytes)}
+              {f.kind === "link" ? prettyUrl(f.url!) : fmtSize(f.size_bytes)}
             </span>
           </button>
           {f.kind === "file" && (
