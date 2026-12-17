@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { saveNotifyPrefs, setMute } from "@/app/actions/notify";
 import { NOTIFY_CHANNELS, NOTIFY_EVENTS, wants, type NotifyChannel, type NotifyEvent, type NotifyPrefs } from "@/lib/notify-prefs";
 import { PushControls } from "./push-controls";
+import { PushCheck } from "./push-check";
 
 function tomorrowAt9() {
   const d = new Date();
@@ -115,6 +116,7 @@ export function NotificationSettings({
       <section className="card space-y-3 p-5">
         <h2 className="section-title">Push alerts on this device</h2>
         <PushControls />
+        <PushCheck />
       </section>
     </div>
   );
