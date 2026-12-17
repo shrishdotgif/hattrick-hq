@@ -38,9 +38,9 @@ export function PeopleStack({ ids, people, size = 22, max = 3 }: { ids: string[]
   if (!ids.length) return null;
   const shown = ids.slice(0, max);
   return (
-    <span className="flex items-center -space-x-1.5">
-      {shown.map((id) => (
-        <span key={id} className="rounded-full ring-2 ring-white">
+    <span className="flex items-center -space-x-1">
+      {shown.map((id, i) => (
+        <span key={id} className="relative rounded-full bg-white ring-2 ring-white" style={{ zIndex: shown.length - i }}>
           <Avatar profile={people.get(id) ?? null} size={size} />
         </span>
       ))}
