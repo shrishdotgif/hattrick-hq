@@ -38,6 +38,8 @@ function clean(patch: Record<string, unknown>) {
   if ("owner_id" in patch) out.owner_id = UUID_RE.test(String(patch.owner_id ?? "")) ? String(patch.owner_id) : null;
   if ("helper_ids" in patch && Array.isArray(patch.helper_ids))
     out.helper_ids = [...new Set(patch.helper_ids.map(String).filter((x) => UUID_RE.test(x)))];
+  if ("reviewer_ids" in patch && Array.isArray(patch.reviewer_ids))
+    out.reviewer_ids = [...new Set(patch.reviewer_ids.map(String).filter((x) => UUID_RE.test(x)))];
   if ("due_date" in patch) out.due_date = DATE_RE.test(String(patch.due_date ?? "")) ? String(patch.due_date) : null;
   if ("repeat" in patch && OPS_REPEATS.some((r) => r.value === patch.repeat)) out.repeat = patch.repeat as OpsTask["repeat"];
   if ("checklist" in patch && Array.isArray(patch.checklist))
@@ -57,8 +59,8 @@ function clean(patch: Record<string, unknown>) {
 }
 
 /** Email people newly put on a task (the in-app notification comes from the database). */
-async function emailPeople(taskId: string, ids: string[], by: Profile) {
-  const people = await wantEmail(ids.filter((x) => x && x !== by.id), "assigned");
+async function emailPeople(taskId: string, ids: string[], by: Profile, as: "assigned" | "review_requested" = "assigned") {
+  const people = await wantEmail(ids.filter((x) => x && x !== by.id), as);
   if (!people.length) return;
   const supabase = await createClient();
   const [{ data: persons }, { data: task }] = await Promise.all([
@@ -74,8 +76,8 @@ async function emailPeople(taskId: string, ids: string[], by: Profile) {
   for (const p of persons) {
     await sendEmail(
       [p.email],
-      `New internal task for you: ${task.title}`,
-      `<p><strong>${escapeHtml(displayName(by))}</strong> put you on an internal task:</p>
+      `${as === "review_requested" ? "Review for you" : "New internal task for you"}: ${task.title}`,
+      `<p><strong>${escapeHtml(displayName(by))}</strong> ${as === "review_requested" ? "asked you to review" : "put you on"} an internal task:</p>
        <p style="font-size:16px"><strong>${escapeHtml(task.title)}</strong></p>
        <p style="color:#555">${details.map(escapeHtml).join("<br>")}</p>
        <p><a href="${siteUrl(`/internal/${taskId}`)}">Open in Hattrick HQ</a></p>`,
@@ -95,7 +97,9 @@ export async function createOpsTask(input: Record<string, unknown>): Promise<Res
     const supabase = await createClient();
     const { data: row, error } = await supabase.from("ops_tasks").insert(data).select("id").single();
     if (error) return { error: error.message };
-    await emailPeople(row.id, peopleOf({ owner_id: data.owner_id ?? null, helper_ids: data.helper_ids ?? [] }), m);
+    const people = peopleOf({ owner_id: data.owner_id ?? null, helper_ids: data.helper_ids ?? [] });
+    await emailPeople(row.id, people, m);
+    await emailPeople(row.id, (data.reviewer_ids ?? []).filter((x) => !people.includes(x)), m, "review_requested");
     await deliverPush();
     done();
     return { ok: true, id: row.id };
@@ -111,15 +115,23 @@ export async function updateOpsTask(taskId: string, patch: Record<string, unknow
     if ("title" in data && !data.title) return { error: "Title can't be empty" };
     if (!Object.keys(data).length) return { ok: true };
     const supabase = await createClient();
-    const touchesPeople = "owner_id" in data || "helper_ids" in data;
+    const touchesPeople = "owner_id" in data || "helper_ids" in data || "reviewer_ids" in data;
     const { data: before } = touchesPeople
-      ? await supabase.from("ops_tasks").select("owner_id,helper_ids").eq("id", taskId).single()
+      ? await supabase.from("ops_tasks").select("owner_id,helper_ids,reviewer_ids").eq("id", taskId).single()
       : { data: null };
-    const { data: after, error } = await supabase.from("ops_tasks").update(data).eq("id", taskId).select("owner_id,helper_ids").single();
+    const { data: after, error } = await supabase
+      .from("ops_tasks")
+      .update(data)
+      .eq("id", taskId)
+      .select("owner_id,helper_ids,reviewer_ids")
+      .single();
     if (error) return { error: error.code === "PGRST116" ? "This task no longer exists" : error.message };
     if (touchesPeople) {
       const had = new Set(before ? peopleOf(before) : []);
-      await emailPeople(taskId, peopleOf(after).filter((x) => !had.has(x)), m);
+      const workers = peopleOf(after);
+      await emailPeople(taskId, workers.filter((x) => !had.has(x)), m);
+      const hadReview = new Set((before?.reviewer_ids as string[] | undefined) ?? []);
+      await emailPeople(taskId, ((after.reviewer_ids as string[]) ?? []).filter((x) => !hadReview.has(x) && !workers.includes(x)), m, "review_requested");
       await deliverPush();
     }
     done();

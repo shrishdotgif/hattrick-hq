@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Check, ChevronRight, ListChecks, MessageSquare } from "lucide-react";
+import { Check, ChevronRight, MessageSquare } from "lucide-react";
 import { updateOpsTask } from "@/app/actions/ops";
-import { checklistProgress, groupOf, GROUP_LABEL, OPS_GROUPS, peopleOf, type OpsGroup, type OpsTask } from "@/lib/ops";
+import { groupOf, GROUP_LABEL, OPS_GROUPS, peopleOf, type OpsGroup, type OpsTask } from "@/lib/ops";
 import { priorityMeta } from "@/lib/constants";
 import type { Profile } from "@/lib/types";
 import { PriorityBars } from "@/components/badges";
@@ -64,7 +64,6 @@ export function OpsList({ tasks, people, openDone = false }: { tasks: Row[]; peo
                 {rows.map((t) => {
                   const st = statusOf(t);
                   const isDone = st === "done";
-                  const prog = checklistProgress(t);
                   const pm = priorityMeta(t.priority);
                   return (
                     <li key={t.id} className="group flex items-center gap-3 px-3 py-2.5 transition hover:bg-zinc-50/80 sm:px-4">
@@ -83,11 +82,6 @@ export function OpsList({ tasks, people, openDone = false }: { tasks: Row[]; peo
                         <span className="flex items-center gap-2.5 text-xs text-zinc-500">
                           {t.category && <span className="rounded-full bg-violet-50 px-2 py-0.5 font-medium text-violet-700">{t.category}</span>}
                           {(st === "in_progress" || st === "waiting") && <OpsStatusChip status={st} />}
-                          {prog.total > 0 && (
-                            <span className={`inline-flex items-center gap-1 ${prog.done === prog.total ? "text-emerald-600" : ""}`}>
-                              <ListChecks className="h-3.5 w-3.5" /> {prog.done}/{prog.total}
-                            </span>
-                          )}
                           {t.comment_count > 0 && (
                             <span className="inline-flex items-center gap-1">
                               <MessageSquare className="h-3.5 w-3.5" /> {t.comment_count}

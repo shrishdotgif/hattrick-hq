@@ -31,7 +31,7 @@ export async function fetchOpsTasks(f: OpsFilters, meId: string): Promise<OpsRow
   const supabase = await createClient();
   let q = supabase.from("ops_tasks").select("*, ops_comments(count)");
   const who = f.mine ? meId : f.person;
-  if (who) q = q.or(`owner_id.eq.${who},helper_ids.cs.{${who}}`);
+  if (who) q = q.or(`owner_id.eq.${who},helper_ids.cs.{${who}},reviewer_ids.cs.{${who}}`);
   if (f.category) q = q.eq("category", f.category);
   if (f.priority) q = q.in("priority", f.priority.split(","));
   if (f.q) q = q.ilike("title", `%${f.q.replace(/[%_,()]/g, "")}%`);
@@ -56,7 +56,7 @@ export async function fetchOpsTask(id: string) {
 export async function fetchOpsDue(from: string, to: string, opts: { person?: string; category?: string }) {
   const supabase = await createClient();
   let q = supabase.from("ops_tasks").select("id,title,status,priority,category,due_date").gte("due_date", from).lte("due_date", to);
-  if (opts.person) q = q.or(`owner_id.eq.${opts.person},helper_ids.cs.{${opts.person}}`);
+  if (opts.person) q = q.or(`owner_id.eq.${opts.person},helper_ids.cs.{${opts.person}},reviewer_ids.cs.{${opts.person}}`);
   if (opts.category) q = q.eq("category", opts.category);
   const { data, error } = await q.order("due_date").limit(1000);
   if (error) return [];

@@ -16,6 +16,8 @@ export type OpsTask = {
   category: string | null;
   owner_id: string | null;
   helper_ids: string[];
+  /** Who checks the work before it's done. */
+  reviewer_ids: string[];
   due_date: string | null;
   checklist: ChecklistItem[];
   links: OpsLink[];

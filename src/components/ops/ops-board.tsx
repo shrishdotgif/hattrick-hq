@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ListChecks, MessageSquare } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { updateOpsTask } from "@/app/actions/ops";
-import { checklistProgress, OPS_STATUSES, peopleOf, type OpsStatus, type OpsTask } from "@/lib/ops";
+import { OPS_STATUSES, peopleOf, type OpsStatus, type OpsTask } from "@/lib/ops";
 import { priorityMeta } from "@/lib/constants";
 import type { Profile } from "@/lib/types";
 import { PriorityBars } from "@/components/badges";
@@ -71,7 +71,6 @@ export function OpsBoard({ tasks, people }: { tasks: Row[]; people: Person[] }) 
               </div>
               <div className="flex flex-1 flex-col gap-2">
                 {rows.map((t) => {
-                  const prog = checklistProgress(t);
                   const pm = priorityMeta(t.priority);
                   return (
                     <div
@@ -93,11 +92,6 @@ export function OpsBoard({ tasks, people }: { tasks: Row[]; people: Person[] }) 
                         {(t.priority === "urgent" || t.priority === "high") && (
                           <span className={t.priority === "urgent" ? "text-rose-600" : "text-orange-500"} title={`${pm.label} priority`}>
                             <PriorityBars bars={pm.bars} />
-                          </span>
-                        )}
-                        {prog.total > 0 && (
-                          <span className={`inline-flex items-center gap-1 ${prog.done === prog.total ? "text-emerald-600" : ""}`}>
-                            <ListChecks className="h-3.5 w-3.5" /> {prog.done}/{prog.total}
                           </span>
                         )}
                         {t.comment_count > 0 && (

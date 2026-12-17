@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowLeft, Check, ExternalLink, GripVertical, Link2, ListChecks, Plus, Repeat, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, Link2, Plus, Repeat, Trash2, X } from "lucide-react";
 import { deleteOpsTask, updateOpsTask } from "@/app/actions/ops";
-import { cleanLink, isOpsOverdue, OPS_REPEATS, OPS_STATUSES, type ChecklistItem, type OpsLink, type OpsTask } from "@/lib/ops";
+import { cleanLink, isOpsOverdue, OPS_REPEATS, OPS_STATUSES, type OpsLink, type OpsTask } from "@/lib/ops";
 import { PRIORITIES } from "@/lib/constants";
 import { fmtDate, timeAgo } from "@/lib/dates";
 import type { Profile } from "@/lib/types";
@@ -38,7 +38,7 @@ export function OpsDetail({
   people: Person[];
   categories: string[];
   canDelete: boolean;
-  /** Comments, rendered below the checklist. */
+  /** Comments, rendered below the links. */
   children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -105,13 +105,6 @@ export function OpsDetail({
               </button>
               <TitleField value={task.title} onSave={(title) => save({ title })} done={task.status === "done"} />
             </div>
-            <div className="seg flex w-full">
-              {OPS_STATUSES.map((s) => (
-                <button key={s.value} type="button" onClick={() => task.status !== s.value && save({ status: s.value })} data-active={task.status === s.value} className="seg-item inline-flex flex-1 items-center justify-center gap-1.5">
-                  <span className={`h-2 w-2 rounded-full ${s.dot}`} /> {s.label}
-                </button>
-              ))}
-            </div>
             {task.status === "done" && task.next_id && (
               <p className="flex items-center gap-2 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-800">
                 <Repeat className="h-4 w-4" /> Repeats: the next one is ready.
@@ -123,13 +116,21 @@ export function OpsDetail({
             <NotesField value={task.notes ?? ""} onSave={(notes) => save({ notes: notes || null })} />
           </div>
 
-          <Checklist items={task.checklist ?? []} onChange={(checklist) => save({ checklist })} />
           <Links links={task.links ?? []} onChange={(links) => save({ links })} />
           {children}
         </div>
 
         <aside className="space-y-4">
           <div className="card space-y-4 p-4">
+            <Field label="Status">
+              <select value={task.status} onChange={(e) => save({ status: e.target.value as OpsTask["status"] })} className="input">
+                {OPS_STATUSES.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <Field label="Owner">
               <select value={task.owner_id ?? ""} onChange={(e) => save({ owner_id: e.target.value || null })} className="input">
                 <option value="">Nobody yet</option>
@@ -151,6 +152,14 @@ export function OpsDetail({
                 value={task.helper_ids ?? []}
                 onChange={(helper_ids) => save({ helper_ids })}
                 placeholder="Add people"
+              />
+            </Field>
+            <Field label="Reviewer">
+              <PeopleSelect
+                people={people}
+                value={task.reviewer_ids ?? []}
+                onChange={(reviewer_ids) => save({ reviewer_ids })}
+                placeholder="Who checks it"
               />
             </Field>
             <Field label="Due">
@@ -259,96 +268,6 @@ function NotesField({ value, onSave }: { value: string; onSave: (v: string) => v
       placeholder="Add notes, context or steps…"
       className="field-sizing-content min-h-20 w-full resize-none rounded-lg bg-zinc-50/80 px-3 py-2.5 text-sm leading-relaxed text-zinc-800 outline-none ring-1 ring-transparent transition placeholder:text-zinc-400 focus:bg-white focus:ring-violet-200"
       aria-label="Notes"
-    />
-  );
-}
-
-function Checklist({ items, onChange }: { items: ChecklistItem[]; onChange: (next: ChecklistItem[]) => void }) {
-  const [text, setText] = useState("");
-  const [drag, setDrag] = useState<number | null>(null);
-  const done = items.filter((i) => i.done).length;
-  const add = () => {
-    const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-    if (!lines.length) return;
-    onChange([...items, ...lines.map((l) => ({ id: newId(), text: l.slice(0, 500), done: false }))]);
-    setText("");
-  };
-  return (
-    <div className="card p-4 sm:p-5">
-      <div className="mb-3 flex items-center gap-2">
-        <ListChecks className="h-4 w-4 text-zinc-400" />
-        <h2 className="section-title">Checklist</h2>
-        {items.length > 0 && (
-          <span className="text-xs text-zinc-500">
-            {done}/{items.length}
-          </span>
-        )}
-      </div>
-      {items.length > 0 && (
-        <>
-          <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-zinc-100">
-            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(done / items.length) * 100}%` }} />
-          </div>
-          <ul className="mb-2 space-y-0.5">
-            {items.map((it, i) => (
-              <li
-                key={it.id}
-                draggable
-                onDragStart={() => setDrag(i)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => {
-                  if (drag === null || drag === i) return;
-                  const next = [...items];
-                  const [m] = next.splice(drag, 1);
-                  next.splice(i, 0, m);
-                  setDrag(null);
-                  onChange(next);
-                }}
-                className="group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-zinc-50"
-              >
-                <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-zinc-300 opacity-0 group-hover:opacity-100" />
-                <input
-                  type="checkbox"
-                  checked={it.done}
-                  onChange={() => onChange(items.map((x) => (x.id === it.id ? { ...x, done: !x.done } : x)))}
-                  className="h-4 w-4 shrink-0 accent-emerald-600"
-                  aria-label={`Done: ${it.text}`}
-                />
-                <ItemText value={it.text} done={it.done} onSave={(t) => onChange(t ? items.map((x) => (x.id === it.id ? { ...x, text: t } : x)) : items.filter((x) => x.id !== it.id))} />
-                <button type="button" onClick={() => onChange(items.filter((x) => x.id !== it.id))} className="icon-btn !h-6 !w-6 opacity-0 group-hover:opacity-100 focus:opacity-100" aria-label="Remove item">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          add();
-        }}
-        className="flex items-center gap-2"
-      >
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add an item" className="input" aria-label="New checklist item" />
-        <button className="btn-secondary btn-sm" disabled={!text.trim()}>
-          <Plus className="h-3.5 w-3.5" /> Add
-        </button>
-      </form>
-    </div>
-  );
-}
-
-function ItemText({ value, done, onSave }: { value: string; done: boolean; onSave: (v: string) => void }) {
-  const [v, setV] = useSynced(value);
-  return (
-    <input
-      value={v}
-      onChange={(e) => setV(e.target.value)}
-      onBlur={() => v.trim() !== value && onSave(v.trim())}
-      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-      className={`min-w-0 flex-1 bg-transparent text-sm outline-none ${done ? "text-zinc-400 line-through" : "text-zinc-800"}`}
-      aria-label="Checklist item"
     />
   );
 }

@@ -33,6 +33,8 @@ create table if not exists public.ops_tasks (
   category     text,
   owner_id     uuid references public.profiles (id) on delete set null,
   helper_ids   uuid[] not null default '{}',
+  -- Who checks the work before it's done.
+  reviewer_ids uuid[] not null default '{}',
   due_date     date,
   -- [{ "id": "…", "text": "…", "done": false }]
   checklist    jsonb not null default '[]' check (jsonb_typeof(checklist) = 'array'),
@@ -47,9 +49,13 @@ create table if not exists public.ops_tasks (
   updated_at   timestamptz not null default now(),
   completed_at timestamptz
 );
+-- (for anyone who ran an earlier copy of this file)
+alter table public.ops_tasks add column if not exists reviewer_ids uuid[] not null default '{}';
+
 create index if not exists ops_tasks_open_due_idx on public.ops_tasks (due_date) where status <> 'done';
 create index if not exists ops_tasks_owner_idx on public.ops_tasks (owner_id);
 create index if not exists ops_tasks_helpers_idx on public.ops_tasks using gin (helper_ids);
+create index if not exists ops_tasks_reviewers_idx on public.ops_tasks using gin (reviewer_ids);
 
 alter table public.ops_tasks enable row level security;
 grant select, insert, update, delete on public.ops_tasks to authenticated, service_role;
@@ -73,6 +79,7 @@ begin
   new.title := regexp_replace(btrim(new.title), '\s+', ' ', 'g');
   new.helper_ids := array(select distinct u from unnest(coalesce(new.helper_ids, '{}')) u
                           where u is distinct from new.owner_id);
+  new.reviewer_ids := array(select distinct u from unnest(coalesce(new.reviewer_ids, '{}')) u where u is not null);
   if tg_op = 'UPDATE' then
     new.created_by := old.created_by;
     new.created_at := old.created_at;
@@ -112,9 +119,9 @@ begin
     when 'monthly' then interval '1 month'
     when 'quarterly' then interval '3 months'
     else interval '1 year' end;
-  insert into ops_tasks (title, notes, priority, category, owner_id, helper_ids, due_date, checklist, links, repeat, created_by)
+  insert into ops_tasks (title, notes, priority, category, owner_id, helper_ids, reviewer_ids, due_date, checklist, links, repeat, created_by)
   values (
-    new.title, new.notes, new.priority, new.category, new.owner_id, new.helper_ids, next_due,
+    new.title, new.notes, new.priority, new.category, new.owner_id, new.helper_ids, new.reviewer_ids, next_due,
     coalesce((select jsonb_agg(i || '{"done": false}'::jsonb) from jsonb_array_elements(new.checklist) i), '[]'),
     new.links, new.repeat, new.created_by
   )
@@ -180,17 +187,28 @@ begin
   for uid in
     select u from unnest(array_prepend(new.owner_id, new.helper_ids)) u
     where u is not null and u is distinct from auth.uid()
-      and (tg_op = 'INSERT' or not (u = any(array_prepend(old.owner_id, old.helper_ids))))
+      and (tg_op = 'INSERT' or not coalesce(u = any(array_prepend(old.owner_id, old.helper_ids)), false))
   loop
     if public.user_can_use_ops(uid) then
       insert into notifications (user_id, actor_id, type, ops_task_id, message)
       values (uid, auth.uid(), 'assigned', new.id, new.title);
     end if;
   end loop;
+  for uid in
+    select u from unnest(new.reviewer_ids) u
+    where u is distinct from auth.uid()
+      and not coalesce(u = any(array_prepend(new.owner_id, new.helper_ids)), false)
+      and (tg_op = 'INSERT' or not coalesce(u = any(old.reviewer_ids), false))
+  loop
+    if public.user_can_use_ops(uid) then
+      insert into notifications (user_id, actor_id, type, ops_task_id, message)
+      values (uid, auth.uid(), 'review_requested', new.id, new.title);
+    end if;
+  end loop;
   return null;
 end $$;
 drop trigger if exists ops_tasks_assignment_notify on public.ops_tasks;
-create trigger ops_tasks_assignment_notify after insert or update of owner_id, helper_ids on public.ops_tasks
+create trigger ops_tasks_assignment_notify after insert or update of owner_id, helper_ids, reviewer_ids on public.ops_tasks
   for each row execute function public.ops_task_assignment_notify();
 
 create or replace function public.ops_comment_notify() returns trigger
@@ -282,14 +300,15 @@ create trigger task_options_ops_category after update of label on public.task_op
 
 select set_config('hattrick.system', '1', true);
 
-insert into public.ops_tasks (id, title, notes, status, priority, category, owner_id, helper_ids, due_date,
+insert into public.ops_tasks (id, title, notes, status, priority, category, owner_id, helper_ids, reviewer_ids, due_date,
                               links, created_by, created_at, updated_at, completed_at)
 select
   t.id, t.title, t.description,
   case t.status when 'in_progress' then 'in_progress' when 'internal_review' then 'waiting' when 'done' then 'done' else 'todo' end,
   t.priority, t.category,
   t.assignee_ids[1],
-  coalesce(t.assignee_ids[2:], '{}') || coalesce(t.reviewer_ids, '{}'),
+  coalesce(t.assignee_ids[2:], '{}'),
+  coalesce(t.reviewer_ids, '{}'),
   t.deadline,
   coalesce((
     select jsonb_agg(jsonb_build_object(
