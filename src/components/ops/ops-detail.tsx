@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryChip, type CategoryColors } from "./ops-bits";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -31,12 +32,14 @@ export function OpsDetail({
   task: initial,
   people,
   categories,
+  categoryColors,
   canDelete,
   children,
 }: {
   task: OpsTask;
   people: Person[];
   categories: string[];
+  categoryColors?: CategoryColors;
   canDelete: boolean;
   /** Comments, rendered below the links. */
   children?: React.ReactNode;
@@ -81,7 +84,7 @@ export function OpsDetail({
           <ArrowLeft className="h-4 w-4" />
           <ClientDot color={INTERNAL_COLOR} /> Internal &amp; ops
         </Link>
-        {task.category && <span>/ {task.category}</span>}
+        {task.category && <span className="inline-flex items-center gap-1.5">/ <CategoryChip label={task.category} colors={categoryColors} className="text-xs" /></span>}
         <span className="ml-auto text-xs" aria-live="polite">
           {state === "saving" && "Saving…"}
           {state === "saved" && <span className="text-emerald-600">Saved</span>}

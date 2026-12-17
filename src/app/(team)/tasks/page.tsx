@@ -7,11 +7,13 @@ import { TaskFilters } from "@/components/task-filters";
 import { getTaskOptions } from "@/lib/fields";
 import { optionLabels } from "@/lib/field-setup";
 import { TaskTable } from "@/components/task-table";
+import { canSeeInternal } from "@/lib/permissions";
+import { fetchMyOpsTasks } from "@/lib/ops-data";
 
 export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const f = readFilters(await searchParams);
   const meId = await getUserId();
-  const [, tasks, clients, team, roles, options] = await Promise.all([
+  const [me, tasks, clients, team, roles, options] = await Promise.all([
     requireTeam(),
     fetchTasks(f, meId),
     getMyClients(),
@@ -19,6 +21,9 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
     getJobRoles(),
     getTaskOptions(),
   ]);
+  // My tasks also lists my Internal & ops tracker tasks (when my role can see them).
+  const ops = f.assignee === "me" && canSeeInternal(me.role) ? await fetchMyOpsTasks(meId, f) : [];
+  const total = tasks.length + ops.length;
   // Filter choices from every client shown (or the one picked).
   const clientIds = new Set(f.client ? [f.client] : clients.map((c) => c.id));
   return (
@@ -27,7 +32,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
         <div>
           <h1 className="page-title">{f.assignee === "me" ? "My tasks" : "All tasks"}</h1>
           <p className="page-subtitle">
-            {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
+            {total} {total === 1 ? "task" : "tasks"}
           </p>
         </div>
         <Link href={`/tasks/new${f.client ? `?client=${f.client}` : ""}`} className="btn">
@@ -44,7 +49,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
           campaigns={optionLabels("campaign", options, clientIds)}
         />
       </Suspense>
-      <TaskTable tasks={tasks} />
+      <TaskTable tasks={tasks} ops={ops} mergeByDue={!f.sort || f.sort === "deadline"} />
     </div>
   );
 }

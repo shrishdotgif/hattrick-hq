@@ -2,6 +2,15 @@ import { CalendarClock, Repeat } from "lucide-react";
 import { dueLabel, isOpsOverdue, opsStatusMeta, repeatLabel, type OpsTask } from "@/lib/ops";
 import type { Profile } from "@/lib/types";
 import { Avatar } from "@/components/badges";
+import { optionColor } from "@/lib/constants";
+
+/** Category name to the colour picked for it in Team & clients > Fields (null = automatic). */
+export type CategoryColors = Record<string, string | null>;
+
+/** An Internal & ops category, in the colour saved for it in the admin settings. */
+export function CategoryChip({ label, colors, className = "" }: { label: string; colors?: CategoryColors; className?: string }) {
+  return <span className={`rounded-full px-2 py-0.5 font-medium ${optionColor(label, colors?.[label])} ${className}`}>{label}</span>;
+}
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url">;
 

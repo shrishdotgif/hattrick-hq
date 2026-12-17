@@ -7,6 +7,8 @@ import { TaskTable } from "@/components/task-table";
 import { ClientMark, StatusBadge } from "@/components/badges";
 import { EmptyState } from "@/components/empty-state";
 import { fmtDate, isOverdue } from "@/lib/dates";
+import { canSeeInternal } from "@/lib/permissions";
+import { fetchMyOpsTasks } from "@/lib/ops-data";
 
 export default async function Home() {
   const today = format(new Date(), "yyyy-MM-dd");
@@ -20,11 +22,15 @@ export default async function Home() {
     fetchTasks({ status: "client_review" }, meId),
   ]);
 
-  const overdue = mine.filter((t) => isOverdue(t.deadline, t.status));
-  const dueWeek = mine.filter((t) => t.deadline && t.deadline >= today && t.deadline <= weekOut);
+  // Internal & ops tasks I own, help on or review, for people whose role can see the tracker.
+  const myOps = canSeeInternal(me.role) ? await fetchMyOpsTasks(me.id) : [];
+  const dues = [...mine.map((t) => ({ d: t.deadline, s: t.status })), ...myOps.map((o) => ({ d: o.due_date, s: o.status }))];
+  const openCount = dues.length;
+  const overdue = dues.filter((x) => isOverdue(x.d, x.s));
+  const dueWeek = dues.filter((x) => x.d && x.d >= today && x.d <= weekOut);
 
   const stats = [
-    { label: "My open tasks", value: mine.length, href: "/tasks?assignee=me", icon: CheckSquare, tone: "bg-brand-50 text-brand-600" },
+    { label: "My open tasks", value: openCount, href: "/tasks?assignee=me", icon: CheckSquare, tone: "bg-brand-50 text-brand-600" },
     {
       label: "Overdue",
       value: overdue.length,
@@ -65,14 +71,16 @@ export default async function Home() {
         <section className="min-w-0 xl:col-span-2">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="section-title">My tasks</h2>
-            {mine.length > 0 && (
+            {openCount > 0 && (
               <Link href="/tasks?assignee=me" className="btn-ghost -mr-2 text-brand-600 hover:text-brand-700">
                 View all <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             )}
           </div>
           <TaskTable
-            tasks={mine.slice(0, 15)}
+            tasks={mine}
+            ops={myOps}
+            limit={15}
             compact
             empty={
               <EmptyState icon={CheckSquare} title="You're all clear" action={<Link href="/tasks/new" className="btn-secondary"><Plus className="h-4 w-4" /> New task</Link>}>

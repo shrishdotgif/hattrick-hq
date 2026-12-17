@@ -1,6 +1,7 @@
 import "server-only";
-import { subDays } from "date-fns";
+import { addDays, format, subDays } from "date-fns";
 import { createClient } from "@/lib/supabase/server";
+import type { TaskFilters } from "@/lib/queries";
 import { sortOps, type OpsComment, type OpsTask } from "@/lib/ops";
 
 export type OpsRow = OpsTask & { comment_count: number };
@@ -71,3 +72,33 @@ export async function getOpsPeople() {
   const allowed = new Set(roles.filter((r) => r.internal_tasks).map((r) => r.id));
   return team.filter((p) => !p.role_id || allowed.has(p.role_id));
 }
+
+/**
+ * The open tracker tasks someone owns, helps on or reviews, for "My tasks" lists (Home and /tasks?assignee=me).
+ * Narrowed by the task-list filters that also make sense here; filters with no tracker meaning
+ * (a client, platform, tag, campaign, job role or content status) leave the tracker out.
+ * Empty before the migration has run.
+ */
+export async function fetchMyOpsTasks(meId: string, f: Pick<TaskFilters, "client" | "platform" | "tag" | "campaign" | "role" | "status" | "deadline" | "priority" | "q" | "category"> = {}) {
+  if ((f.client && f.client !== "internal") || f.platform || f.tag || f.campaign || f.role) return [];
+  if (f.status && f.status !== "open" && f.status !== "all") return [];
+  const supabase = await createClient();
+  const today = format(new Date(), "yyyy-MM-dd");
+  let q = supabase
+    .from("ops_tasks")
+    .select("id,title,status,priority,category,due_date,repeat,owner_id,helper_ids,reviewer_ids")
+    .or(`owner_id.eq.${meId},helper_ids.cs.{${meId}},reviewer_ids.cs.{${meId}}`)
+    .neq("status", "done");
+  if (f.category) q = q.eq("category", f.category);
+  if (f.priority) q = q.in("priority", f.priority.split(","));
+  if (f.q) q = q.ilike("title", `%${f.q.replace(/[%_,()]/g, "")}%`);
+  if (f.deadline === "overdue") q = q.lt("due_date", today);
+  else if (f.deadline === "today") q = q.eq("due_date", today);
+  else if (f.deadline === "week") q = q.gte("due_date", today).lte("due_date", format(addDays(new Date(), 7), "yyyy-MM-dd"));
+  else if (f.deadline === "none") q = q.is("due_date", null);
+  const { data, error } = await q.order("due_date", { ascending: true, nullsFirst: false }).limit(300);
+  if (error) return [];
+  return (data ?? []) as MyOpsTask[];
+}
+
+export type MyOpsTask = Pick<OpsTask, "id" | "title" | "status" | "priority" | "category" | "due_date" | "repeat" | "owner_id" | "helper_ids" | "reviewer_ids">;

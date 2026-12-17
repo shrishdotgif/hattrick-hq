@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryChip, type CategoryColors } from "./ops-bits";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CornerDownLeft, Plus } from "lucide-react";
@@ -11,7 +12,7 @@ const PRI: Record<string, string> = { "!urgent": "urgent", "!high": "high", "!me
  * Type a task and press Enter. Shortcuts: #Category picks a category, !high / !urgent / !low a priority.
  * New tasks are yours unless you hand them to someone on the task page.
  */
-export function OpsQuickAdd({ categories, meId, defaults }: { categories: string[]; meId: string; defaults?: { category?: string | null } }) {
+export function OpsQuickAdd({ categories, meId, defaults, categoryColors }: { categories: string[]; meId: string; defaults?: { category?: string | null }; categoryColors?: CategoryColors }) {
   const [text, setText] = useState("");
   const [due, setDue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +86,7 @@ export function OpsQuickAdd({ categories, meId, defaults }: { categories: string
       </form>
       {(preview?.category || preview?.priority || error) && (
         <div className="flex flex-wrap gap-2 px-8 pb-1 pt-1.5 text-xs">
-          {preview?.category && <span className="rounded-full bg-violet-50 px-2 py-0.5 font-medium text-violet-700">{preview.category}</span>}
+          {preview?.category && <CategoryChip label={preview.category} colors={categoryColors} />}
           {preview?.priority && <span className="rounded-full bg-orange-50 px-2 py-0.5 font-medium capitalize text-orange-700">{preview.priority}</span>}
           {error && <span className="text-rose-600">{error}</span>}
         </div>

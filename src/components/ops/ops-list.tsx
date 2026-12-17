@@ -9,14 +9,14 @@ import { groupOf, GROUP_LABEL, OPS_GROUPS, peopleOf, type OpsGroup, type OpsTask
 import { priorityMeta } from "@/lib/constants";
 import type { Profile } from "@/lib/types";
 import { PriorityBars } from "@/components/badges";
-import { DueChip, OpsStatusChip, PeopleStack } from "./ops-bits";
+import { CategoryChip, DueChip, OpsStatusChip, PeopleStack, type CategoryColors } from "./ops-bits";
 
 type Row = OpsTask & { comment_count: number };
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url">;
 
 const GROUP_TONE: Partial<Record<OpsGroup, string>> = { overdue: "text-rose-600", today: "text-amber-700" };
 
-export function OpsList({ tasks, people, openDone = false }: { tasks: Row[]; people: Person[]; openDone?: boolean }) {
+export function OpsList({ tasks, people, openDone = false, categoryColors }: { tasks: Row[]; people: Person[]; openDone?: boolean; categoryColors?: CategoryColors }) {
   const router = useRouter();
   const [, start] = useTransition();
   const [flip, setFlip] = useState<Record<string, OpsTask["status"]>>({});
@@ -80,7 +80,7 @@ export function OpsList({ tasks, people, openDone = false }: { tasks: Row[]; peo
                       <Link href={`/internal/${t.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
                         <span className={`min-w-0 truncate text-sm font-medium ${isDone ? "text-zinc-400 line-through" : "text-zinc-900"}`}>{t.title}</span>
                         <span className="flex items-center gap-2.5 text-xs text-zinc-500">
-                          {t.category && <span className="rounded-full bg-violet-50 px-2 py-0.5 font-medium text-violet-700">{t.category}</span>}
+                          {t.category && <CategoryChip label={t.category} colors={categoryColors} />}
                           {(st === "in_progress" || st === "waiting") && <OpsStatusChip status={st} />}
                           {t.comment_count > 0 && (
                             <span className="inline-flex items-center gap-1">
