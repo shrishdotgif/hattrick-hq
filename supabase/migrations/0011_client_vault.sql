@@ -134,6 +134,10 @@ create table if not exists public.task_vault_links (
   primary key (task_id, file_id)
 );
 create index if not exists task_vault_links_file_idx on public.task_vault_links (file_id);
+-- Which part of the task's files it shows in: Client files, Attachments or Links.
+alter table public.task_vault_links add column if not exists section text not null default 'client';
+alter table public.task_vault_links drop constraint if exists task_vault_links_section_check;
+alter table public.task_vault_links add constraint task_vault_links_section_check check (section in ('client', 'attachment', 'link'));
 
 -- ---------------------------------------------------------------------------
 -- Logins (secret is ciphertext written by the app; the database never sees the password)

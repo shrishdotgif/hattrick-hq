@@ -3,16 +3,20 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addLink, deleteFile, requestFileUpload, saveFile } from "@/app/actions/files";
+import { unlinkVaultFile } from "@/app/actions/vault";
 import { diagnoseUpload } from "@/app/actions/assets";
-import type { TaskFile } from "@/lib/types";
+import { FolderOpen, Lock, Paperclip, Plus } from "lucide-react";
+import type { LinkedVaultFile, TaskFile } from "@/lib/types";
 import { BLOCKED, putWithProgress } from "./asset-uploader";
+import { VaultIcon, openVaultItem } from "./client-vault";
+import { VaultPicker } from "./vault-picker";
 
 type Kind = "client" | "attachment";
 
 const SECTIONS: { kind: Kind | "link"; title: string; hint: string }[] = [
-  { kind: "client", title: "Client files", hint: "Raw footage, logos, brand kit the client sent" },
-  { kind: "attachment", title: "Attachments", hint: "Scripts, decks, subtitles, briefs" },
-  { kind: "link", title: "Links", hint: "Drive folders, references, inspiration" },
+  { kind: "client", title: "Client files", hint: "Footage, logos, brand kit" },
+  { kind: "attachment", title: "Attachments", hint: "Scripts, decks, subtitles" },
+  { kind: "link", title: "Links", hint: "Drive folders, references" },
 ];
 
 /** Anything served by /api/files/[id]: task files and client vault files. */
@@ -47,35 +51,83 @@ export function ext(name: string) {
 export function TaskFiles({
   taskId,
   files,
+  vaultFiles = [],
+  clientId = null,
   canUpload,
   canEditLinks,
   meId,
 }: {
   taskId: string;
   files: TaskFile[];
+  /** Files from the client's vault linked onto this task. */
+  vaultFiles?: LinkedVaultFile[];
+  /** The task's client, which has the vault to pick from (none for internal tasks). */
+  clientId?: string | null;
   canUpload: boolean;
   canEditLinks: boolean;
   meId: string;
 }) {
-  const [preview, setPreview] = useState<TaskFile | null>(null);
+  const [preview, setPreview] = useState<PreviewFile | null>(null);
+  const [picking, setPicking] = useState<Kind | "link" | null>(null);
   const list = (k: Kind | "link") => files.filter((f) => f.kind === k);
+  const fromVault = (k: Kind | "link") => vaultFiles.filter((f) => f.section === k);
+  const total = files.length + vaultFiles.length;
+  // "From client vault" sits next to every add button when the task has a client.
+  const vaultButton = (k: Kind | "link") =>
+    clientId ? (
+      <button type="button" onClick={() => setPicking(k)} className="inline-flex items-center justify-center gap-1 whitespace-nowrap font-medium text-zinc-600 hover:text-zinc-900" title="Pick from files saved in the client's vault">
+        <FolderOpen className="h-3.5 w-3.5" /> From vault
+      </button>
+    ) : null;
   return (
-    <section className="card grid gap-6 p-5 md:grid-cols-3 md:divide-x md:divide-zinc-100 md:[&>div+div]:pl-6">
-      {SECTIONS.map((s) => (
-        <div key={s.kind} className="min-w-0">
-          <div className="mb-0.5 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-zinc-900">{s.title}</h2>
-            {s.kind !== "link" && list(s.kind).length > 1 && <DownloadAll files={list(s.kind)} />}
+    <section className="card overflow-hidden">
+      <div className="card-header">
+        <h2 className="card-title">
+          <Paperclip /> Files &amp; links
+          {total > 0 && <span className="count bg-zinc-100 text-zinc-600">{total}</span>}
+        </h2>
+        <span className="inline-flex items-center gap-1 text-xs text-zinc-500">
+          <Lock className="h-3 w-3" /> Team only
+        </span>
+      </div>
+      {/* Three equal columns on wide screens, stacked on phones. Each section is self-contained so more sources can slot in. */}
+      <div className="grid grid-cols-1 divide-y divide-zinc-100 md:grid-cols-3 md:divide-x md:divide-y-0">
+        {SECTIONS.map((s) => (
+          <div key={s.kind} className="flex min-w-0 flex-col p-5">
+            <div className="mb-3 flex min-h-9 items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900">
+                  {s.title}
+                  {list(s.kind).length + fromVault(s.kind).length > 0 && (
+                    <span className="text-xs font-normal text-zinc-400 tabular-nums">{list(s.kind).length + fromVault(s.kind).length}</span>
+                  )}
+                </h3>
+                <p className="truncate text-xs text-zinc-500" title={s.hint}>{s.hint}</p>
+              </div>
+              {s.kind !== "link" && list(s.kind).length > 1 && <DownloadAll files={list(s.kind)} />}
+            </div>
+            <VaultRows taskId={taskId} files={fromVault(s.kind)} canEdit={s.kind === "link" ? canEditLinks : canUpload} onPreview={setPreview} />
+            {s.kind === "link" ? (
+              <Links taskId={taskId} links={list("link")} canEdit={canEditLinks} meId={meId} hasVault={fromVault("link").length > 0} vaultButton={vaultButton("link")} />
+            ) : (
+              <FileList
+                taskId={taskId}
+                kind={s.kind}
+                files={list(s.kind)}
+                canUpload={canUpload}
+                meId={meId}
+                onPreview={setPreview}
+                hasVault={fromVault(s.kind).length > 0}
+                vaultButton={vaultButton(s.kind)}
+              />
+            )}
           </div>
-          <p className="mb-3 text-xs text-zinc-500">{s.hint} · team only</p>
-          {s.kind === "link" ? (
-            <Links taskId={taskId} links={list("link")} canEdit={canEditLinks} meId={meId} />
-          ) : (
-            <FileList taskId={taskId} kind={s.kind} files={list(s.kind)} canUpload={canUpload} meId={meId} onPreview={setPreview} />
-          )}
-        </div>
-      ))}
+        ))}
+      </div>
       {preview && <Preview file={preview} onClose={() => setPreview(null)} />}
+      {picking && clientId && (
+        <VaultPicker taskId={taskId} clientId={clientId} section={picking} linked={new Set(vaultFiles.map((f) => f.id))} onClose={() => setPicking(null)} />
+      )}
     </section>
   );
 }
@@ -111,6 +163,8 @@ function FileList({
   canUpload,
   meId,
   onPreview,
+  hasVault,
+  vaultButton,
 }: {
   taskId: string;
   kind: Kind;
@@ -118,6 +172,8 @@ function FileList({
   canUpload: boolean;
   meId: string;
   onPreview: (f: TaskFile) => void;
+  hasVault: boolean;
+  vaultButton: React.ReactNode;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -152,7 +208,7 @@ function FileList({
 
   return (
     <div className="space-y-1.5">
-      {files.length === 0 && !canUpload && <p className="text-sm text-zinc-400">Nothing yet.</p>}
+      {files.length === 0 && !hasVault && !canUpload && <p className="text-sm text-zinc-400">Nothing yet.</p>}
       {files.map((f) => {
         const can = previewKind(f);
         return (
@@ -232,9 +288,15 @@ function FileList({
               ))}
             </div>
           ) : (
-            <button type="button" onClick={() => input.current?.click()} className="font-medium text-zinc-600 hover:text-zinc-900">
-              Drop files or click to browse
-            </button>
+            <AddChoices
+              primary={
+                <button type="button" onClick={() => input.current?.click()} className="inline-flex items-center justify-center gap-1 whitespace-nowrap font-medium text-zinc-600 hover:text-zinc-900" title="Upload from this computer, or drop files here">
+                  <Plus className="h-3.5 w-3.5" /> {vaultButton ? "Upload" : "Add files"}
+                  {!vaultButton && <span className="font-normal text-zinc-400">or drop here</span>}
+                </button>
+              }
+              secondary={vaultButton}
+            />
           )}
         </div>
       )}
@@ -243,7 +305,9 @@ function FileList({
   );
 }
 
-function Links({ taskId, links, canEdit, meId }: { taskId: string; links: TaskFile[]; canEdit: boolean; meId: string }) {
+function Links({
+  taskId, links, canEdit, meId, hasVault, vaultButton,
+}: { taskId: string; links: TaskFile[]; canEdit: boolean; meId: string; hasVault: boolean; vaultButton: React.ReactNode }) {
   const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
@@ -251,7 +315,7 @@ function Links({ taskId, links, canEdit, meId }: { taskId: string; links: TaskFi
   const [pending, start] = useTransition();
   return (
     <div className="space-y-1.5">
-      {links.length === 0 && !canEdit && <p className="text-sm text-zinc-400">Nothing yet.</p>}
+      {links.length === 0 && !hasVault && !canEdit && <p className="text-sm text-zinc-400">Nothing yet.</p>}
       {links.map((l) => (
         <div key={l.id} className="group flex items-center gap-2 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2 text-sm shadow-xs transition hover:border-zinc-300">
           <LinkIcon />
@@ -306,10 +370,76 @@ function Links({ taskId, links, canEdit, meId }: { taskId: string; links: TaskFi
             </div>
           </form>
         ) : (
-          <button type="button" onClick={() => setAdding(true)} className="w-full rounded-lg border border-dashed border-zinc-300 bg-zinc-50/50 px-3 py-2.5 text-sm font-medium text-zinc-600 transition hover:border-zinc-400 hover:text-zinc-900">
-            + Add link
-          </button>
+          <div className="rounded-lg border border-dashed border-zinc-300 bg-zinc-50/50 px-3 py-2.5 text-center text-sm transition hover:border-zinc-400">
+            <AddChoices
+              primary={
+                <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center justify-center gap-1 whitespace-nowrap font-medium text-zinc-600 hover:text-zinc-900">
+                  <Plus className="h-3.5 w-3.5" /> {vaultButton ? "Paste link" : "Add link"}
+                </button>
+              }
+              secondary={vaultButton}
+            />
+          </div>
         ))}
+      {error && <p className="text-xs text-rose-600">{error}</p>}
+    </div>
+  );
+}
+
+/** One add button, or two side by side ("From computer" | "From vault"). */
+function AddChoices({ primary, secondary }: { primary: React.ReactNode; secondary: React.ReactNode }) {
+  if (!secondary) return <div className="truncate">{primary}</div>;
+  return (
+    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm">
+      {primary}
+      <span className="h-4 w-px bg-zinc-300" aria-hidden="true" />
+      {secondary}
+    </div>
+  );
+}
+
+/** Vault files linked into one section: same look as uploads, marked "Vault", and removing only unlinks them. */
+function VaultRows({ taskId, files, canEdit, onPreview }: { taskId: string; files: LinkedVaultFile[]; canEdit: boolean; onPreview: (f: PreviewFile) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  if (!files.length) return null;
+  return (
+    <div className="mb-1.5 space-y-1.5">
+      {files.map((f) => (
+        <div key={f.id} className="group flex items-center gap-2 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2 text-sm shadow-xs transition hover:border-zinc-300">
+          <VaultIcon file={f} size={28} />
+          <button type="button" onClick={() => openVaultItem(f, onPreview)} className="min-w-0 flex-1 text-left" title={f.kind === "link" ? f.url! : "Open"}>
+            <span className="line-clamp-2 break-all font-medium text-zinc-900 hover:underline">{f.name}</span>
+            <span className="block truncate text-xs text-zinc-500">
+              <span className="mr-1.5 rounded bg-amber-50 px-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700" title="Saved in the client's vault">Vault</span>
+              {f.kind === "link" ? f.url!.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40) : fmtSize(f.size_bytes)}
+            </span>
+          </button>
+          {f.kind === "file" && (
+            <a href={`/api/files/${f.id}?download`} className="shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900" aria-label={`Download ${f.name}`} title="Download">
+              <DownloadIcon />
+            </a>
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              disabled={pending}
+              className="hidden shrink-0 rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 group-hover:block"
+              aria-label={`Remove ${f.name} from this task`}
+              title="Remove from this task (stays in the vault)"
+              onClick={() =>
+                start(async () => {
+                  setError(null);
+                  const r = await unlinkVaultFile({ taskId, fileId: f.id });
+                  if ("error" in r && r.error) setError(r.error);
+                })
+              }
+            >
+              ×
+            </button>
+          )}
+        </div>
+      ))}
       {error && <p className="text-xs text-rose-600">{error}</p>}
     </div>
   );

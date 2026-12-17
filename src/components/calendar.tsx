@@ -8,6 +8,7 @@ import {
 } from "date-fns";
 import { CalendarDays, ChevronLeft, ChevronRight, GripVertical, Lock } from "lucide-react";
 import { moveTaskDate } from "@/app/actions/tasks";
+import { updateOpsTask } from "@/app/actions/ops";
 import { statusMeta } from "@/lib/constants";
 import { DATE_FIELDS } from "@/lib/calendar";
 import { EmptyState } from "./empty-state";
@@ -22,7 +23,7 @@ export type CalTask = {
   content_type: string | null;
   date: string; // yyyy-MM-dd for the chosen field
   client: { id: string; name: string; color: string; logo_key?: string | null } | null;
-  /** Internal & ops task: drawn striped purple, always placed by its deadline. */
+  /** Internal & ops tracker task: drawn dashed purple, placed by its due date, opens in the tracker. */
   internal?: boolean;
   category?: string | null;
 };
@@ -34,7 +35,7 @@ export function Calendar({
   linkBase,
   canDrag,
   showClient = true,
-  fields = ["publish", "delivery", "deadline"],
+  fields = ["publish", "deadline"],
 }: {
   tasks: CalTask[];
   month: string; // yyyy-MM
@@ -122,7 +123,7 @@ export function Calendar({
                     {(byDay.get(key) ?? []).map((t) => (
                       <Link
                         key={t.id}
-                        href={`${linkBase}${t.id}`}
+                        href={`${t.internal ? "/internal/" : linkBase}${t.id}`}
                         className="flex items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-white px-3 py-2 shadow-xs"
                         style={{ borderLeft: `3px ${t.internal ? "dashed" : "solid"} ${t.internal ? "#7c3aed" : t.client?.color ?? "#a1a1aa"}` }}
                       >
@@ -181,7 +182,7 @@ export function Calendar({
                   setDragId(null);
                   setOptimistic((o) => ({ ...o, [id]: key }));
                   start(async () => {
-                    const res = await moveTaskDate(id, moved?.internal ? "deadline" : column, key);
+                    const res = moved?.internal ? await updateOpsTask(id, { due_date: key }) : await moveTaskDate(id, column, key);
                     if (res && "error" in res) {
                       setOptimistic((o) => {
                         const n = { ...o };
@@ -207,7 +208,7 @@ export function Calendar({
                   {items.map((t) => (
                     <Link
                       key={t.id}
-                      href={`${linkBase}${t.id}`}
+                      href={`${t.internal ? "/internal/" : linkBase}${t.id}`}
                       draggable={canDrag}
                       onDragStart={() => setDragId(t.id)}
                       onDragEnd={() => setDragId(null)}

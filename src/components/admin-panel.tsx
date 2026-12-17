@@ -81,7 +81,7 @@ export function AdminPanel({
       {tab === "people" && <People me={me} people={people} clients={active} isMember={isMember} roles={roles} roleById={roleById} />}
       {tab === "clients" && <Clients clients={clients} people={people} isMember={isMember} />}
       {tab === "roles" && migrated && <Roles roles={roles} people={people} invites={invites} />}
-      {tab === "fields" && <FieldsAdmin options={options.filter((o) => !o.client_id)} fields={fields.filter((f) => !f.client_id)} />}
+      {tab === "fields" && <FieldsAdmin options={options} fields={fields} clients={active.map((c) => ({ id: c.id, name: c.name }))} />}
       {tab === "invite" && <InviteTab me={me} clients={active} invites={invites} roles={roles} roleById={roleById} />}
     </div>
   );

@@ -197,13 +197,13 @@ export async function deleteVaultFolder(id: string) {
 // Linking vault files onto tasks
 // ---------------------------------------------------------------------------
 
-export async function linkVaultFiles(input: { taskId: string; fileIds: string[] }) {
+export async function linkVaultFiles(input: { taskId: string; fileIds: string[]; section: "client" | "attachment" | "link" }) {
   const me = await team();
   if (!me) return { error: "Only the team can link files" };
   if (!input.fileIds.length) return { error: "Pick at least one file" };
   const supabase = await createClient();
   const { error } = await supabase.from("task_vault_links").upsert(
-    input.fileIds.slice(0, 200).map((file_id) => ({ task_id: input.taskId, file_id, created_by: me.id })),
+    input.fileIds.slice(0, 200).map((file_id) => ({ task_id: input.taskId, file_id, section: input.section, created_by: me.id })),
     { onConflict: "task_id,file_id", ignoreDuplicates: true },
   );
   if (error) return { error: error.code === "42501" ? "You can't link files on this task" : friendly(error) };

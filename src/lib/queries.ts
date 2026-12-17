@@ -3,6 +3,7 @@ import { addDays, format } from "date-fns";
 import { createClient } from "@/lib/supabase/server";
 import type { Client, Profile, Task } from "@/lib/types";
 import { FINISHED_STATUSES } from "@/lib/constants";
+import { fetchOpsDue } from "@/lib/ops-data";
 
 export type TaskRow = Task & {
   client: Pick<Client, "id" | "name" | "color" | "logo_key"> | null;
@@ -101,7 +102,7 @@ export async function fetchTasks(f: TaskFilters, meId: string, extra?: { clientV
 }
 
 export async function fetchTasksInRange(
-  field: "publish_date" | "delivery_date" | "deadline",
+  field: "publish_date" | "deadline",
   from: string,
   to: string,
   opts: { client?: string; category?: string; assignee?: string; platform?: string; campaign?: string; clientVisibleOnly?: boolean; meId?: string },
@@ -123,23 +124,37 @@ export async function fetchTasksInRange(
 }
 
 /**
- * Tasks for a team calendar: client work by the chosen date, plus Internal & ops tasks by their
- * deadline (they have no publish or delivery dates), so everyone sees everything on their plate.
+ * Tasks for a team calendar: client work by the chosen date, plus Internal & ops tracker tasks by
+ * their due date, so everyone sees everything on their plate. Tracker tasks come back shaped like
+ * task rows with `internal: true`.
  */
 export async function fetchCalendarTasks(
-  field: "publish_date" | "delivery_date" | "deadline",
+  field: "publish_date" | "deadline",
   from: string,
   to: string,
   opts: { client?: string; category?: string; assignee?: string; platform?: string; campaign?: string; meId?: string; internal: boolean },
 ): Promise<(TaskRow & { calDate: string })[]> {
   const wantClients = opts.client !== "internal";
   const wantInternal = opts.internal && (!opts.client || opts.client === "internal") && !opts.platform && !opts.campaign;
+  const person = opts.assignee === "me" ? opts.meId : opts.assignee;
   const [clientWork, internal] = await Promise.all([
-    wantClients ? fetchTasksInRange(field, from, to, { ...opts, client: opts.client || (opts.internal ? "clients" : undefined) }) : [],
-    wantInternal ? fetchTasksInRange("deadline", from, to, { ...opts, client: "internal" }) : [],
+    wantClients ? fetchTasksInRange(field, from, to, { ...opts, client: opts.client || "clients" }) : [],
+    wantInternal ? fetchOpsDue(from, to, { person, category: opts.category }) : [],
   ]);
   return [
     ...clientWork.map((t) => ({ ...t, calDate: t[field]! })),
-    ...internal.map((t) => ({ ...t, calDate: t.deadline! })),
+    ...internal.map(
+      (t) =>
+        ({
+          ...t,
+          status: t.status === "done" ? "done" : t.status === "in_progress" ? "in_progress" : "todo",
+          internal: true,
+          client: null,
+          client_id: null,
+          platforms: [],
+          content_type: null,
+          calDate: t.due_date!,
+        }) as unknown as TaskRow & { calDate: string },
+    ),
   ];
 }

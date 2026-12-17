@@ -44,8 +44,8 @@ async function emailAssignees(taskId: string, ids: string[], me: Profile, as: "a
 }
 
 const FIELDS = [
-  "client_id", "title", "description", "status", "priority", "deadline", "delivery_date", "publish_date",
-  "shoot_date", "content_type", "caption", "campaign", "live_url", "category",
+  "client_id", "title", "description", "status", "priority", "deadline", "publish_date",
+  "content_type", "caption", "campaign", "live_url", "category",
 ] as const;
 
 /** The client picker's value for an internal (no client) task. */
@@ -136,7 +136,7 @@ export async function setTaskField(id: string, field: "status" | "priority", val
   return { ok: true };
 }
 
-export async function moveTaskDate(id: string, field: "publish_date" | "delivery_date" | "deadline", date: string) {
+export async function moveTaskDate(id: string, field: "publish_date" | "deadline", date: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("tasks").update({ [field]: date }).eq("id", id);
   if (error) return { error: error.message };
@@ -151,6 +151,20 @@ export async function deleteTask(id: string) {
   if (!count) return { error: "Your role can't delete this task" };
   revalidatePath("/", "layout");
   redirect("/tasks");
+}
+
+/** A client edits a post's caption (until it's scheduled). The database checks they can see the post. */
+export async function clientUpdateCaption(id: string, caption: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("client_update_caption", { tid: id, body: caption.slice(0, 5000) });
+  if (error) {
+    if (error.code === "PGRST202" || error.code === "42883")
+      return { error: "Caption editing needs a one-time database update: run supabase/migrations/0010_client_captions.sql." };
+    return { error: error.message };
+  }
+  await deliverPush();
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 export async function clientDecideTask(id: string, decision: "approved" | "changes_requested") {

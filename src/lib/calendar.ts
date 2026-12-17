@@ -2,7 +2,6 @@ import { endOfMonth, endOfWeek, format, parseISO, startOfMonth, startOfWeek } fr
 
 export const DATE_FIELDS = [
   { value: "publish", column: "publish_date", label: "Publish dates" },
-  { value: "delivery", column: "delivery_date", label: "Delivery dates" },
   { value: "deadline", column: "deadline", label: "Deadlines" },
 ] as const;
 

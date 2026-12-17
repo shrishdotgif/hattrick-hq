@@ -3,8 +3,7 @@ import { notFound } from "next/navigation";
 import { requireTeam, getMyClients, getTeam, displayName } from "@/lib/auth";
 import { getFieldConfig } from "@/lib/fields";
 import { TaskFiles } from "@/components/task-files";
-import { TaskVault } from "@/components/task-vault";
-import { Suspense } from "react";
+import { CaptionCard } from "@/components/caption-card";
 import { loadTask, mergePeople } from "@/lib/task-data";
 import { TaskForm, TitleEditor } from "@/components/task-form";
 import { CommentThread } from "@/components/comment-thread";
@@ -14,7 +13,7 @@ import { InternalTag, ClientTag, PriorityBadge, StatusBadge } from "@/components
 import { timeAgo } from "@/lib/dates";
 import { canDeleteTask } from "@/lib/permissions";
 import { CopyLinkButton } from "@/components/copy-link-button";
-import { ChevronRight, Eye, History, Images, MessageSquare, SlidersHorizontal, Type } from "lucide-react";
+import { ChevronRight, Eye, History, Images, MessageSquare, SlidersHorizontal } from "lucide-react";
 
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
 export async function TaskDetail({ id, fullPage = false }: { id: string; fullPage?: boolean }) {
@@ -77,13 +76,14 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
       </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-5">
-          {task.caption && (
-            <section className="card">
-              <div className="card-header">
-                <h2 className="card-title">
-                  <Type /> Copy + caption
-                </h2>
-                {captions.length > 1 && (
+          {!task.internal && (
+            <CaptionCard
+              taskId={task.id}
+              caption={task.caption}
+              canEdit={!!me.role?.edit_tasks}
+              hint={task.client_visible ? "The client sees this caption and can suggest edits on their post." : "The client sees this once the post is sent to them."}
+              history={
+                captions.length > 1 && (
                   <details className="relative text-xs text-zinc-500">
                     <summary className="flex cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1 font-medium hover:bg-zinc-100 hover:text-zinc-900">
                       <History className="h-3.5 w-3.5" /> {captions.length} versions
@@ -99,10 +99,9 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
                       ))}
                     </div>
                   </details>
-                )}
-              </div>
-              <p className="whitespace-pre-wrap px-5 py-4 text-[15px] leading-relaxed text-zinc-800">{task.caption}</p>
-            </section>
+                )
+              }
+            />
           )}
           <section className="card">
             <div className="card-header">
@@ -117,12 +116,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
               {canUpload && <AssetUploader taskId={task.id} />}
             </div>
           </section>
-          <TaskFiles taskId={task.id} files={files} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} />
-          {task.client_id && !task.internal && (
-            <Suspense>
-              <TaskVault taskId={task.id} clientId={task.client_id} canEdit={!!me.role?.edit_tasks || canUpload} />
-            </Suspense>
-          )}
+          <TaskFiles taskId={task.id} files={files} vaultFiles={data.vaultFiles} clientId={task.internal ? null : task.client_id} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} />
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">

@@ -2,91 +2,17 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
-import { ChevronRight, Folder, FolderOpen, Link2, Search, X } from "lucide-react";
-import { linkVaultFiles, listVault, unlinkVaultFile } from "@/app/actions/vault";
+import { ChevronRight, Folder, Search, X } from "lucide-react";
+import { linkVaultFiles, listVault } from "@/app/actions/vault";
 import type { VaultFile, VaultFolder } from "@/lib/types";
-import { DownloadIcon, Preview, fmtSize } from "./task-files";
-import { VaultIcon, folderPath, openVaultItem } from "./client-vault";
+import { fmtSize } from "./task-files";
+import { VaultIcon, folderPath } from "./client-vault";
 
-/** Files from the client's vault linked onto this task: saved once, used on any number of tasks. */
-export function TaskVaultLinks({ taskId, clientId, files, canEdit }: { taskId: string; clientId: string; files: VaultFile[]; canEdit: boolean }) {
-  const [picking, setPicking] = useState(false);
-  const [preview, setPreview] = useState<VaultFile | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+type Section = "client" | "attachment" | "link";
+const TITLES: Record<Section, string> = { client: "Client files", attachment: "Attachments", link: "Links" };
 
-  return (
-    <section className="card">
-      <div className="card-header">
-        <h2 className="card-title">
-          <FolderOpen /> From client vault
-          {files.length > 0 && <span className="count bg-zinc-100 text-zinc-600">{files.length}</span>}
-        </h2>
-        <div className="flex items-center gap-1.5">
-          <Link href={`/clients/${clientId}?view=files`} className="btn-ghost btn-sm">
-            Open vault
-          </Link>
-          {canEdit && (
-            <button type="button" className="btn-secondary btn-sm" onClick={() => setPicking(true)}>
-              <Link2 className="h-3.5 w-3.5" /> Link files
-            </button>
-          )}
-        </div>
-      </div>
-      <div className="p-4 sm:px-5">
-        {files.length === 0 ? (
-          <p className="text-sm text-zinc-500">
-            Brand kits, logos and fonts saved in the client&apos;s vault can be linked here instead of uploaded again. Team only.
-          </p>
-        ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {files.map((f) => (
-              <li key={f.id} className="group flex items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2 text-sm shadow-xs transition hover:border-zinc-300">
-                <button type="button" onClick={() => openVaultItem(f, setPreview)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left" title={f.kind === "link" ? f.url! : "Open"}>
-                  <VaultIcon file={f} size={32} />
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium text-zinc-900 group-hover:underline">{f.name}</span>
-                    <span className="block truncate text-xs text-zinc-500">
-                      {f.kind === "link" ? f.url!.replace(/^https?:\/\/(www\.)?/, "") : fmtSize(f.size_bytes)}
-                    </span>
-                  </span>
-                </button>
-                {f.kind === "file" && (
-                  <a href={`/api/files/${f.id}?download`} className="shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900" aria-label={`Download ${f.name}`} title="Download">
-                    <DownloadIcon />
-                  </a>
-                )}
-                {canEdit && (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    className="shrink-0 rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
-                    aria-label={`Unlink ${f.name}`}
-                    title="Unlink from this task (stays in the vault)"
-                    onClick={() =>
-                      start(async () => {
-                        setError(null);
-                        const r = await unlinkVaultFile({ taskId, fileId: f.id });
-                        if ("error" in r && r.error) setError(r.error);
-                      })
-                    }
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {error && <p className="mt-2 text-xs text-rose-600">{error}</p>}
-      </div>
-      {picking && <VaultPicker taskId={taskId} clientId={clientId} linked={new Set(files.map((f) => f.id))} onClose={() => setPicking(false)} />}
-      {preview && <Preview file={preview} onClose={() => setPreview(null)} />}
-    </section>
-  );
-}
-
-function VaultPicker({ taskId, clientId, linked, onClose }: { taskId: string; clientId: string; linked: Set<string>; onClose: () => void }) {
+/** Pick files (or, for Links, saved links) from the client's vault to link onto a task. Nothing is uploaded again. */
+export function VaultPicker({ taskId, clientId, section, linked, onClose }: { taskId: string; clientId: string; section: Section; linked: Set<string>; onClose: () => void }) {
   const [data, setData] = useState<{ folders: VaultFolder[]; files: VaultFile[] } | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -120,7 +46,8 @@ function VaultPicker({ taskId, clientId, linked, onClose }: { taskId: string; cl
   const folders = data?.folders ?? [];
   const q = query.trim().toLowerCase();
   const shownFolders = q ? [] : folders.filter((f) => f.parent_id === folder);
-  const shownFiles = (data?.files ?? []).filter((f) => (q ? f.name.toLowerCase().includes(q) : f.folder_id === folder));
+  const wanted = (data?.files ?? []).filter((f) => (section === "link") === (f.kind === "link"));
+  const shownFiles = wanted.filter((f) => (q ? f.name.toLowerCase().includes(q) : f.folder_id === folder));
   const crumbs = folder ? folderPath(folders, folder).split(" / ") : [];
   const parentOf = (id: string | null) => folders.find((f) => f.id === id)?.parent_id ?? null;
 
@@ -133,11 +60,11 @@ function VaultPicker({ taskId, clientId, linked, onClose }: { taskId: string; cl
     });
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-zinc-950/40 p-4" onClick={onClose} role="dialog" aria-modal="true" aria-label="Link files from the client vault">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-zinc-950/40 p-4" onClick={onClose} role="dialog" aria-modal="true" aria-label="Add from the client vault">
       <div className="card flex max-h-[85vh] w-full max-w-lg flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="space-y-3 border-b border-zinc-100 p-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-zinc-900">Link files from the vault</h2>
+            <h2 className="text-base font-semibold text-zinc-900">Add to {TITLES[section]} from the client vault</h2>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
               <X className="h-4 w-4" />
             </button>
@@ -180,7 +107,7 @@ function VaultPicker({ taskId, clientId, linked, onClose }: { taskId: string; cl
           {error && <p className="p-5 text-sm text-rose-600">{error}</p>}
           {data && shownFolders.length === 0 && shownFiles.length === 0 && (
             <div className="p-5 text-sm text-zinc-500">
-              {q ? "Nothing matches." : data.files.length ? "This folder is empty." : "Nothing in this client's vault yet."}{" "}
+              {q ? "Nothing matches." : wanted.length ? (section === "link" ? "No saved links in this folder." : "No files in this folder.") : (section === "link" ? "No links saved in this client's vault yet." : "Nothing in this client's vault yet.")}{" "}
               <Link href={`/clients/${clientId}?view=files`} className="font-medium text-brand-700 hover:underline">
                 Open the vault
               </Link>{" "}
@@ -210,7 +137,7 @@ function VaultPicker({ taskId, clientId, linked, onClose }: { taskId: string; cl
                       <span className="block truncate font-medium text-zinc-900">{f.name}</span>
                       <span className="block truncate text-xs text-zinc-500">
                         {already
-                          ? "Already linked"
+                          ? "Already on this task"
                           : [q && folderPath(folders, f.folder_id), f.kind === "link" ? "Link" : fmtSize(f.size_bytes)].filter(Boolean).join(" · ")}
                       </span>
                     </span>
@@ -232,13 +159,13 @@ function VaultPicker({ taskId, clientId, linked, onClose }: { taskId: string; cl
               onClick={() =>
                 start(async () => {
                   setError(null);
-                  const r = await linkVaultFiles({ taskId, fileIds: [...picked] });
+                  const r = await linkVaultFiles({ taskId, fileIds: [...picked], section });
                   if ("error" in r && r.error) setError(r.error);
                   else onClose();
                 })
               }
             >
-              {pending ? "Linking…" : `Link ${picked.size || ""}`.trim()}
+              {pending ? "Adding…" : picked.size ? `Add ${picked.size}` : "Add"}
             </button>
           </div>
         </div>

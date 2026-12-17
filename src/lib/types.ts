@@ -167,6 +167,8 @@ export type Notification = {
   id: string;
   type: string;
   task_id: string | null;
+  /** Internal & ops tracker task (from the 0010 database update). */
+  ops_task_id?: string | null;
   comment_id: string | null;
   asset_id: string | null;
   actor_id: string | null;
@@ -199,6 +201,9 @@ export type VaultFile = {
   created_by: string | null;
   created_at: string;
 };
+
+/** A vault file linked onto a task, and which files section it shows in. */
+export type LinkedVaultFile = VaultFile & { section: "client" | "attachment" | "link" };
 
 /** A saved login. The password never leaves the server unless someone clicks Reveal or Copy. */
 export type ClientLogin = {
