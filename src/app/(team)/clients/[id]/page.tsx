@@ -63,10 +63,12 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     <Link
       href={`/clients/${id}${v === "calendar" ? "" : `?view=${v}`}`}
       data-active={view === v}
+      title={label}
       className="seg-item flex-1 sm:flex-none [&>svg]:h-4 [&>svg]:w-4"
     >
       {icon}
-      {label}
+      {/* On phones only the open tab shows its name, so all five fit. */}
+      <span className={view === v ? "" : "hidden sm:inline"}>{label}</span>
     </Link>
   );
 
@@ -174,7 +176,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             </div>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto">
-            <div className="seg max-w-full flex-1 overflow-x-auto sm:flex-none">
+            <div className="seg w-full sm:w-auto">
               {tab("calendar", "Calendar", <CalendarDays />)}
               {tab("list", "Tasks", <ListTodo />)}
               {tab("files", "Files", <FolderOpen />)}

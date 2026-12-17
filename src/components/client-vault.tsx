@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, Link2, Pencil, Search, Trash2, Upload } from "lucide-react";
+import { ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, Link2, MoreHorizontal, Pencil, Search, Trash2, Upload } from "lucide-react";
 import {
   addVaultLink, createVaultFolder, deleteVaultFile, deleteVaultFolder, moveVaultItem, renameVaultItem, requestVaultUpload, saveVaultFile,
 } from "@/app/actions/vault";
@@ -398,22 +398,31 @@ function RowActions({
   onMove?: () => void;
   onDelete: () => void;
 }) {
-  // Always visible on touch screens; on hover elsewhere.
+  // Phones: one "more" button so names keep their room. Larger screens: the icons show on hover.
+  const [open, setOpen] = useState(false);
+  const hide = open ? "flex" : "hidden sm:flex";
   return (
-    <div className="flex shrink-0 items-center sm:opacity-0 sm:transition sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-      {onRename && (
-        <button type="button" className="icon-btn" onClick={onRename} disabled={pending} aria-label={`Rename ${name}`} title="Rename">
-          <Pencil className="h-4 w-4" />
+    <div className="flex shrink-0 items-center">
+      {!open && (
+        <button type="button" className="icon-btn sm:hidden" onClick={() => setOpen(true)} aria-label={`More actions for ${name}`}>
+          <MoreHorizontal className="h-4 w-4" />
         </button>
       )}
-      {onMove && (
-        <button type="button" className="icon-btn" onClick={onMove} disabled={pending} aria-label={`Move ${name}`} title="Move to folder">
-          <FolderInput className="h-4 w-4" />
+      <div className={`${hide} items-center sm:opacity-0 sm:transition sm:group-focus-within:opacity-100 sm:group-hover:opacity-100`}>
+        {onRename && (
+          <button type="button" className="icon-btn" onClick={onRename} disabled={pending} aria-label={`Rename ${name}`} title="Rename">
+            <Pencil className="h-4 w-4" />
+          </button>
+        )}
+        {onMove && (
+          <button type="button" className="icon-btn" onClick={onMove} disabled={pending} aria-label={`Move ${name}`} title="Move to folder">
+            <FolderInput className="h-4 w-4" />
+          </button>
+        )}
+        <button type="button" className="icon-btn hover:!bg-rose-50 hover:!text-rose-600" onClick={onDelete} disabled={pending} aria-label={`Delete ${name}`} title="Delete">
+          <Trash2 className="h-4 w-4" />
         </button>
-      )}
-      <button type="button" className="icon-btn hover:!bg-rose-50 hover:!text-rose-600" onClick={onDelete} disabled={pending} aria-label={`Delete ${name}`} title="Delete">
-        <Trash2 className="h-4 w-4" />
-      </button>
+      </div>
     </div>
   );
 }

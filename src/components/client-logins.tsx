@@ -64,7 +64,7 @@ export function ClientLogins({ clientId, logins, keyConfigured }: { clientId: st
         </button>
       </div>
       <p className="flex items-center gap-1.5 border-b border-zinc-100 bg-zinc-50/60 px-5 py-2 text-xs text-zinc-500">
-        <Lock className="h-3.5 w-3.5" /> Team only. Passwords are encrypted and only shown when you click Reveal or Copy. Clients never see this tab.
+        <Lock className="h-3.5 w-3.5 shrink-0" /> Team only. Passwords are encrypted and only shown when you click Reveal or Copy. Clients never see this tab.
       </p>
       {!keyConfigured && (
         <p className="border-b border-amber-100 bg-amber-50 px-5 py-2.5 text-sm text-amber-800">
