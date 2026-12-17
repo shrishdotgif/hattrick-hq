@@ -11,10 +11,11 @@ import { AssetGrid } from "@/components/asset-grid";
 import { AssetReview } from "@/components/asset-review";
 import { CommentThread } from "@/components/comment-thread";
 import { StatusBadge } from "@/components/badges";
+import { CaptionCard } from "./caption-card";
 import { ClientDecision } from "@/components/client-decision";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { fmtDate } from "@/lib/dates";
-import { ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, EyeOff, Images, MessageSquare, Type } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, EyeOff, Images, MessageSquare } from "lucide-react";
 import type { Comment, Profile } from "@/lib/types";
 
 /*
@@ -187,20 +188,14 @@ export async function PortalPost({
               {assets.length > 0 && <p className="mt-3 text-xs text-zinc-500">Open an image or video to leave feedback on a specific spot or frame.</p>}
             </div>
           </section>
-          <section className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                <Type /> Caption
-              </h2>
-            </div>
-            <div className="px-5 py-4">
-              {task.caption ? (
-                <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-zinc-800">{task.caption}</p>
-              ) : (
-                <p className="text-sm text-zinc-400">No caption yet.</p>
-              )}
-            </div>
-          </section>
+          <CaptionCard
+            taskId={task.id}
+            caption={task.caption}
+            as="client"
+            title="Caption"
+            canEdit={!preview && me.kind === "client" && !["scheduled", "published"].includes(task.status)}
+            hint="Your edit goes straight to the team, and they can see every earlier version."
+          />
         </div>
         <section className="card h-fit lg:sticky lg:top-20">
           <div className="card-header">

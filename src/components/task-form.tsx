@@ -176,18 +176,6 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
           <label className="label">Publish date</label>
           <input type="date" name="publish_date" disabled={lock} defaultValue={task?.publish_date ?? ""} className="input" />
         </div>
-        {show("delivery_date") && (
-        <div>
-          <label className="label">Delivery date</label>
-          <input type="date" name="delivery_date" disabled={lock} defaultValue={task?.delivery_date ?? ""} className="input" />
-        </div>
-        )}
-        {show("shoot_date") && (
-        <div>
-          <label className="label">Shoot date</label>
-          <input type="date" name="shoot_date" disabled={lock} defaultValue={task?.shoot_date ?? ""} className="input" />
-        </div>
-        )}
         {show("platforms") && (
         <div className="col-span-2">
           <label className="label">Platforms</label>
@@ -256,10 +244,10 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
         <label className="label">{internal ? "Details" : "Brief"}</label>
         <textarea name="description" disabled={lock} rows={task ? 4 : 3} defaultValue={task?.description ?? ""} className="input" />
       </div>
-      {!internal && (
+      {!internal && !task && (
       <div>
         <label className="label">Copy + caption</label>
-        <textarea name="caption" disabled={lock} rows={5} defaultValue={task?.caption ?? ""} className="input" />
+        <textarea name="caption" disabled={lock} rows={5} className="input" />
         <p className="mt-1.5 text-xs text-zinc-500">The client sees this once the post is sent to them.</p>
       </div>
       )}

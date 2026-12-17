@@ -102,7 +102,7 @@ export async function fetchTasks(f: TaskFilters, meId: string, extra?: { clientV
 }
 
 export async function fetchTasksInRange(
-  field: "publish_date" | "delivery_date" | "deadline",
+  field: "publish_date" | "deadline",
   from: string,
   to: string,
   opts: { client?: string; category?: string; assignee?: string; platform?: string; campaign?: string; clientVisibleOnly?: boolean; meId?: string },
@@ -129,7 +129,7 @@ export async function fetchTasksInRange(
  * task rows with `internal: true`.
  */
 export async function fetchCalendarTasks(
-  field: "publish_date" | "delivery_date" | "deadline",
+  field: "publish_date" | "deadline",
   from: string,
   to: string,
   opts: { client?: string; category?: string; assignee?: string; platform?: string; campaign?: string; meId?: string; internal: boolean },
