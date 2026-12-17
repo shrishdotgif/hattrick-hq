@@ -6,6 +6,7 @@ import {
 } from "@/app/actions/fields";
 import { FIELD_TYPES, OPTION_KINDS, optionColor } from "@/lib/constants";
 import { ALWAYS_ON, OPTIONAL_BUILTINS } from "@/lib/field-setup";
+import { OptionRow } from "./fields-admin";
 import type { ClientFieldSetup, OptionKind, TaskField, TaskFieldType, TaskOption } from "@/lib/types";
 
 type Result = { error?: string } | { ok: true };
@@ -159,7 +160,7 @@ export function ClientFieldsSetup({
       <section className="space-y-2">
         <h2 className="section-title">Pick-lists</h2>
         <p className="text-sm text-zinc-500">
-          Turn off workspace options {client.name} never uses, or add options just for {client.name}. Workspace options are edited under Admin › Task fields.
+          Turn off workspace options {client.name} never uses, or add options just for {client.name}. Admins edit workspace options, and every board&apos;s own options, under Admin › Task fields.
         </p>
         <div className="grid gap-4 md:grid-cols-2">
           {OPTION_KINDS.filter((k) => k.value !== "category").map((k) => (
@@ -224,20 +225,11 @@ function PickList({
           </label>
         ))}
         {own.map((o) => (
-          <div key={o.id} className="flex items-center justify-between gap-2 rounded-lg px-1 py-1 hover:bg-zinc-50">
-            <span className="flex items-center gap-2">
-              <span className={`chip ${optionColor(o.label, o.color)}`}>{o.label}</span>
-              <span className="text-xs text-violet-700">{only}</span>
-            </span>
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => confirm(`Remove "${o.label}" from ${client.name}'s list? Tasks that already use it keep it.`) && run(() => deleteOption(o.id))}
-              className="rounded px-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
-              aria-label={`Remove ${o.label}`}
-            >
-              ×
-            </button>
+          <div key={o.id} className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <OptionRow option={o} disabled={disabled} run={run} />
+            </div>
+            <span className="shrink-0 text-xs text-violet-700">{only}</span>
           </div>
         ))}
       </div>
@@ -459,12 +451,23 @@ function CustomFields({
 
 function OwnFieldRow({ field, only, disabled, run }: { field: TaskField; only: string; disabled: boolean; run: Run }) {
   const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(field.name);
   const [opts, setOpts] = useState(field.options.join("\n"));
   return (
     <div className="px-4 py-2.5 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="flex-1">
-          {field.name} <span className="text-xs text-zinc-400">· {typeLabel(field.type)}</span> <span className="text-xs text-violet-700">· {only}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-1">
+          <input
+            value={name}
+            disabled={disabled}
+            maxLength={40}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => name.trim() && name !== field.name && run(() => updateField(field.id, { name }))}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            aria-label={`Rename ${field.name}`}
+            className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 py-1 text-sm outline-none hover:border-zinc-200 focus:border-brand-400 focus:bg-white disabled:hover:border-transparent"
+          />
+          <span className="shrink-0 text-xs text-zinc-400">· {typeLabel(field.type)}</span> <span className="shrink-0 text-xs text-violet-700">· {only}</span>
         </span>
         {!disabled && hasOptions(field.type) && (
           <button type="button" className="btn-ghost" onClick={() => setEditing((e) => !e)}>

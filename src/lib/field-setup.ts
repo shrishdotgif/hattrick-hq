@@ -8,8 +8,6 @@ export const OPTIONAL_BUILTINS = [
   { key: "sizes", label: "Sizes" },
   { key: "tags", label: "Tags" },
   { key: "reviewers", label: "Reviewers" },
-  { key: "delivery_date", label: "Delivery date" },
-  { key: "shoot_date", label: "Shoot date" },
   { key: "live_url", label: "Live post link" },
 ] as const;
 

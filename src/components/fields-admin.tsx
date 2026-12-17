@@ -30,8 +30,21 @@ function move<T>(list: T[], i: number, by: number) {
   return next;
 }
 
-export function FieldsAdmin({ options, fields }: { options: TaskOption[]; fields: TaskField[] }) {
+type Board = { id: string; name: string };
+
+/**
+ * Admin › Task fields. "All boards" edits the workspace pick-lists and custom fields every client
+ * starts with; picking a client edits the options and fields only that client's board has.
+ * Turning workspace fields on or off per client stays on each client's Fields tab.
+ */
+export function FieldsAdmin({ options, fields, clients = [] }: { options: TaskOption[]; fields: TaskField[]; clients?: Board[] }) {
   const migrated = !options.some((o) => o.id.startsWith("default-"));
+  const [board, setBoard] = useState("");
+  const client = clients.find((c) => c.id === board) ?? null;
+  const ownCount = (id: string) => options.filter((o) => o.client_id === id && o.kind !== "campaign").length + fields.filter((f) => f.client_id === id && !f.archived).length;
+  const scopedOptions = options.filter((o) => (client ? o.client_id === client.id : !o.client_id));
+  const scopedFields = fields.filter((f) => (client ? f.client_id === client.id : !f.client_id));
+  const kinds = client ? [...OPTION_KINDS.filter((k) => k.value !== "category"), CAMPAIGN_KIND] : OPTION_KINDS;
   return (
     <div className="space-y-6">
       {!migrated && (
@@ -39,23 +52,54 @@ export function FieldsAdmin({ options, fields }: { options: TaskOption[]; fields
           Task fields need a one-time database update before they can be edited: run supabase/migrations/0005_task_fields.sql, 0006_internal_tasks.sql and 0007_client_fields.sql in the Supabase SQL Editor.
         </p>
       )}
-      <section className="space-y-2">
-        <h2 className="section-title">Pick-lists</h2>
+      <div className="card flex flex-wrap items-center gap-3 p-4">
+        <label className="text-sm font-medium text-zinc-700" htmlFor="fields-board">Editing</label>
+        <select id="fields-board" value={board} onChange={(e) => setBoard(e.target.value)} className="input !w-auto min-w-56 !py-1.5">
+          <option value="">All boards (workspace)</option>
+          {clients.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} board{ownCount(c.id) ? ` · ${ownCount(c.id)} own` : ""}
+            </option>
+          ))}
+        </select>
+        <p className="min-w-0 flex-1 text-sm text-zinc-500">
+          {client ? (
+            <>
+              Options and fields only {client.name} has. To turn workspace fields or options on or off for {client.name}, use its{" "}
+              <a href={`/clients/${client.id}?view=fields`} className="font-medium text-brand-700 hover:underline">Fields tab</a>.
+            </>
+          ) : (
+            "What every board starts with. Each client can turn these off, or add its own, on its Fields tab."
+          )}
+        </p>
+      </div>
+      <section className="space-y-2" key={`lists-${board}`}>
+        <h2 className="section-title">Pick-lists{client ? ` · ${client.name} only` : ""}</h2>
         <p className="text-sm text-zinc-500">
-          The choices every client starts with. Each client can turn options off or add its own on its Fields tab. Renaming an option renames it on every task that uses it. Removing one leaves it on the tasks that already have it.
+          Renaming an option renames it on every task that uses it{client ? ` for ${client.name}` : ""}. Removing one leaves it on the tasks that already have it.
         </p>
         <div className="grid gap-4 md:grid-cols-2">
-          {OPTION_KINDS.map((k) => (
-            <OptionList key={k.value} kind={k.value} title={k.label} hint={k.hint} options={options.filter((o) => o.kind === k.value)} disabled={!migrated} />
+          {kinds.map((k) => (
+            <OptionList
+              key={k.value}
+              kind={k.value}
+              title={k.label}
+              hint={k.hint}
+              clientId={client?.id ?? null}
+              options={scopedOptions.filter((o) => o.kind === k.value)}
+              disabled={!migrated}
+            />
           ))}
         </div>
       </section>
-      <CustomFields fields={fields} disabled={!migrated} />
+      <CustomFields key={`fields-${board}`} fields={scopedFields} clientId={client?.id ?? null} clientName={client?.name} disabled={!migrated} />
     </div>
   );
 }
 
-function OptionList({ kind, title, hint, options, disabled }: { kind: OptionKind; title: string; hint: string; options: TaskOption[]; disabled: boolean }) {
+const CAMPAIGN_KIND = { value: "campaign" as OptionKind, label: "Campaigns", hint: "Suggested in Campaign on this client's tasks." };
+
+function OptionList({ kind, title, hint, options, disabled, clientId = null }: { kind: OptionKind; title: string; hint: string; options: TaskOption[]; disabled: boolean; clientId?: string | null }) {
   const { pending, error, run } = useRun();
   const [label, setLabel] = useState("");
   return (
@@ -79,10 +123,10 @@ function OptionList({ kind, title, hint, options, disabled }: { kind: OptionKind
         className="mt-3 flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => addOption(kind, label), () => setLabel(""));
+          run(() => addOption(kind, label, clientId), () => setLabel(""));
         }}
       >
-        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={40} placeholder={`Add to ${title.toLowerCase()}`} className="input !py-1.5" disabled={disabled} />
+        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={kind === "campaign" ? 80 : 40} placeholder={`Add to ${title.toLowerCase()}`} className="input !py-1.5" disabled={disabled} />
         <button className="btn !py-1.5" disabled={disabled || pending || !label.trim()}>
           Add
         </button>
@@ -92,7 +136,7 @@ function OptionList({ kind, title, hint, options, disabled }: { kind: OptionKind
   );
 }
 
-function OptionRow({
+export function OptionRow({
   option,
   disabled,
   onUp,
@@ -180,7 +224,7 @@ function OptionRow({
 
 const hasOptions = (t: TaskFieldType) => t === "select" || t === "multi_select";
 
-function CustomFields({ fields, disabled }: { fields: TaskField[]; disabled: boolean }) {
+function CustomFields({ fields, disabled, clientId = null, clientName }: { fields: TaskField[]; disabled: boolean; clientId?: string | null; clientName?: string }) {
   const { pending, error, run } = useRun();
   const [name, setName] = useState("");
   const [type, setType] = useState<TaskFieldType>("text");
@@ -191,7 +235,9 @@ function CustomFields({ fields, disabled }: { fields: TaskField[]; disabled: boo
     <section className="space-y-2">
       <h2 className="section-title">Custom fields</h2>
       <p className="text-sm text-zinc-500">
-        Extra fields shown on every client&apos;s tasks, below the built-in ones. A client can turn one off on its Fields tab. Only the team sees them. Archiving a field takes it off tasks but keeps its values, so you can restore it.
+        {clientName
+          ? `Extra fields only on ${clientName} tasks. Only the team sees them. Archiving a field takes it off tasks but keeps its values, so you can restore it.`
+          : "Extra fields shown on every client\u2019s tasks, below the built-in ones. A client can turn one off on its Fields tab. Only the team sees them. Archiving a field takes it off tasks but keeps its values, so you can restore it."}
       </p>
       <div className="card divide-y divide-zinc-100">
         {live.length === 0 && <p className="p-4 text-sm text-zinc-400">No custom fields yet.</p>}
@@ -211,7 +257,7 @@ function CustomFields({ fields, disabled }: { fields: TaskField[]; disabled: boo
         onSubmit={(e) => {
           e.preventDefault();
           run(
-            () => addField({ name, type, options: opts.split(/\n|,/) }),
+            () => addField({ name, type, options: opts.split(/\n|,/), clientId }),
             () => {
               setName("");
               setOpts("");
@@ -220,7 +266,7 @@ function CustomFields({ fields, disabled }: { fields: TaskField[]; disabled: boo
           );
         }}
       >
-        <h3 className="font-medium">Add a field</h3>
+        <h3 className="font-medium">{clientName ? `Add a field for ${clientName}` : "Add a field to every board"}</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="new-field-name">Name</label>
