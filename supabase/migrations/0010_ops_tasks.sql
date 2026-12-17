@@ -298,7 +298,7 @@ create trigger task_options_ops_category after update of label on public.task_op
 -- Move existing internal tasks across (same id, so links keep working)
 -- ---------------------------------------------------------------------------
 
-select set_config('hattrick.system', '1', true);
+do $$ begin perform set_config('hattrick.system', '1', true); end $$;
 
 insert into public.ops_tasks (id, title, notes, status, priority, category, owner_id, helper_ids, reviewer_ids, due_date,
                               links, created_by, created_at, updated_at, completed_at)
@@ -334,7 +334,7 @@ join public.ops_tasks o on o.id = t.id
 where t.internal and c.asset_version_id is null and btrim(c.body) <> ''
 on conflict (id) do nothing;
 
-select set_config('hattrick.system', '', true);
+do $$ begin perform set_config('hattrick.system', '', true); end $$;
 
 -- ---------------------------------------------------------------------------
 -- Regular tasks are client work only from now on
@@ -360,3 +360,6 @@ end $$;
 drop trigger if exists tasks_no_new_internal on public.tasks;
 create trigger tasks_no_new_internal before insert or update of internal on public.tasks
   for each row execute function public.tasks_no_new_internal();
+
+-- Done. This shows how many tasks the tracker now holds (moved-over internal tasks included).
+select count(*) as tracker_tasks from public.ops_tasks;
