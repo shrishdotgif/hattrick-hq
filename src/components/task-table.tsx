@@ -96,7 +96,6 @@ export async function TaskTable({
               <th>Priority</th>
               <th>Status</th>
               <th>Deadline</th>
-              {!compact && <th>Delivery</th>}
               {!compact && <th>Publish</th>}
             </tr>
           </thead>
@@ -128,7 +127,6 @@ export async function TaskTable({
                 <td className="text-xs">
                   <Due date={t.deadline} status={t.status} />
                 </td>
-                {!compact && <td className="text-xs text-zinc-700 tabular-nums">{fmtDate(t.delivery_date) || <span className="text-zinc-300">—</span>}</td>}
                 {!compact && <td className="text-xs text-zinc-700 tabular-nums">{fmtDate(t.publish_date) || <span className="text-zinc-300">—</span>}</td>}
               </tr>
             ))}

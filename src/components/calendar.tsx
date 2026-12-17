@@ -34,7 +34,7 @@ export function Calendar({
   linkBase,
   canDrag,
   showClient = true,
-  fields = ["publish", "delivery", "deadline"],
+  fields = ["publish", "deadline"],
 }: {
   tasks: CalTask[];
   month: string; // yyyy-MM

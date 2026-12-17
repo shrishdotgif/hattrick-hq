@@ -101,7 +101,7 @@ export async function fetchTasks(f: TaskFilters, meId: string, extra?: { clientV
 }
 
 export async function fetchTasksInRange(
-  field: "publish_date" | "delivery_date" | "deadline",
+  field: "publish_date" | "deadline",
   from: string,
   to: string,
   opts: { client?: string; category?: string; assignee?: string; platform?: string; campaign?: string; clientVisibleOnly?: boolean; meId?: string },
@@ -124,10 +124,10 @@ export async function fetchTasksInRange(
 
 /**
  * Tasks for a team calendar: client work by the chosen date, plus Internal & ops tasks by their
- * deadline (they have no publish or delivery dates), so everyone sees everything on their plate.
+ * deadline (they have no publish date), so everyone sees everything on their plate.
  */
 export async function fetchCalendarTasks(
-  field: "publish_date" | "delivery_date" | "deadline",
+  field: "publish_date" | "deadline",
   from: string,
   to: string,
   opts: { client?: string; category?: string; assignee?: string; platform?: string; campaign?: string; meId?: string; internal: boolean },

@@ -4,15 +4,16 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addLink, deleteFile, requestFileUpload, saveFile } from "@/app/actions/files";
 import { diagnoseUpload } from "@/app/actions/assets";
+import { Lock, Paperclip } from "lucide-react";
 import type { TaskFile } from "@/lib/types";
 import { BLOCKED, putWithProgress } from "./asset-uploader";
 
 type Kind = "client" | "attachment";
 
 const SECTIONS: { kind: Kind | "link"; title: string; hint: string }[] = [
-  { kind: "client", title: "Client files", hint: "Raw footage, logos, brand kit the client sent" },
-  { kind: "attachment", title: "Attachments", hint: "Scripts, decks, subtitles, briefs" },
-  { kind: "link", title: "Links", hint: "Drive folders, references, inspiration" },
+  { kind: "client", title: "Client files", hint: "Footage, logos, brand kit" },
+  { kind: "attachment", title: "Attachments", hint: "Scripts, decks, subtitles" },
+  { kind: "link", title: "Links", hint: "Drive folders, references" },
 ];
 
 const TEXT_EXT = /\.(txt|srt|vtt|csv|md|json|xml|html?|css|js|ts|log|ass|ssa|sbv|rtf)$/i;
@@ -57,21 +58,38 @@ export function TaskFiles({
   const [preview, setPreview] = useState<TaskFile | null>(null);
   const list = (k: Kind | "link") => files.filter((f) => f.kind === k);
   return (
-    <section className="card grid gap-6 p-5 md:grid-cols-3 md:divide-x md:divide-zinc-100 md:[&>div+div]:pl-6">
-      {SECTIONS.map((s) => (
-        <div key={s.kind} className="min-w-0">
-          <div className="mb-0.5 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-zinc-900">{s.title}</h2>
-            {s.kind !== "link" && list(s.kind).length > 1 && <DownloadAll files={list(s.kind)} />}
+    <section className="card overflow-hidden">
+      <div className="card-header">
+        <h2 className="card-title">
+          <Paperclip /> Files &amp; links
+          {files.length > 0 && <span className="count bg-zinc-100 text-zinc-600">{files.length}</span>}
+        </h2>
+        <span className="inline-flex items-center gap-1 text-xs text-zinc-500">
+          <Lock className="h-3 w-3" /> Team only
+        </span>
+      </div>
+      {/* Three equal columns on wide screens, stacked on phones. Each section is self-contained so more sources can slot in. */}
+      <div className="grid grid-cols-1 divide-y divide-zinc-100 md:grid-cols-3 md:divide-x md:divide-y-0">
+        {SECTIONS.map((s) => (
+          <div key={s.kind} className="flex min-w-0 flex-col p-5">
+            <div className="mb-3 flex min-h-9 items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900">
+                  {s.title}
+                  {list(s.kind).length > 0 && <span className="text-xs font-normal text-zinc-400 tabular-nums">{list(s.kind).length}</span>}
+                </h3>
+                <p className="truncate text-xs text-zinc-500" title={s.hint}>{s.hint}</p>
+              </div>
+              {s.kind !== "link" && list(s.kind).length > 1 && <DownloadAll files={list(s.kind)} />}
+            </div>
+            {s.kind === "link" ? (
+              <Links taskId={taskId} links={list("link")} canEdit={canEditLinks} meId={meId} />
+            ) : (
+              <FileList taskId={taskId} kind={s.kind} files={list(s.kind)} canUpload={canUpload} meId={meId} onPreview={setPreview} />
+            )}
           </div>
-          <p className="mb-3 text-xs text-zinc-500">{s.hint} · team only</p>
-          {s.kind === "link" ? (
-            <Links taskId={taskId} links={list("link")} canEdit={canEditLinks} meId={meId} />
-          ) : (
-            <FileList taskId={taskId} kind={s.kind} files={list(s.kind)} canUpload={canUpload} meId={meId} onPreview={setPreview} />
-          )}
-        </div>
-      ))}
+        ))}
+      </div>
       {preview && <Preview file={preview} onClose={() => setPreview(null)} />}
     </section>
   );
@@ -229,8 +247,8 @@ function FileList({
               ))}
             </div>
           ) : (
-            <button type="button" onClick={() => input.current?.click()} className="font-medium text-zinc-600 hover:text-zinc-900">
-              Drop files or click to browse
+            <button type="button" onClick={() => input.current?.click()} className="w-full truncate font-medium text-zinc-600 hover:text-zinc-900">
+              + Add files <span className="font-normal text-zinc-400">or drop here</span>
             </button>
           )}
         </div>
