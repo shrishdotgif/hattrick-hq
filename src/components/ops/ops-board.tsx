@@ -9,13 +9,13 @@ import { OPS_STATUSES, peopleOf, type OpsStatus, type OpsTask } from "@/lib/ops"
 import { priorityMeta } from "@/lib/constants";
 import type { Profile } from "@/lib/types";
 import { PriorityBars } from "@/components/badges";
-import { DueChip, PeopleStack } from "./ops-bits";
+import { CategoryChip, DueChip, PeopleStack, type CategoryColors } from "./ops-bits";
 
 type Row = OpsTask & { comment_count: number };
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url">;
 
 /** Kanban by status. Drag a card to another column, or use the menu on touch screens. */
-export function OpsBoard({ tasks, people }: { tasks: Row[]; people: Person[] }) {
+export function OpsBoard({ tasks, people, categoryColors }: { tasks: Row[]; people: Person[]; categoryColors?: CategoryColors }) {
   const router = useRouter();
   const [, start] = useTransition();
   const [moved, setMoved] = useState<Record<string, OpsStatus>>({});
@@ -88,7 +88,7 @@ export function OpsBoard({ tasks, people }: { tasks: Row[]; people: Person[] }) 
                         {t.title}
                       </Link>
                       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-                        {t.category && <span className="rounded-full bg-violet-50 px-2 py-0.5 font-medium text-violet-700">{t.category}</span>}
+                        {t.category && <CategoryChip label={t.category} colors={categoryColors} />}
                         {(t.priority === "urgent" || t.priority === "high") && (
                           <span className={t.priority === "urgent" ? "text-rose-600" : "text-orange-500"} title={`${pm.label} priority`}>
                             <PriorityBars bars={pm.bars} />

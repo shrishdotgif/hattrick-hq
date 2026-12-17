@@ -3,7 +3,10 @@ import { ListTodo } from "lucide-react";
 import type { TaskRow } from "@/lib/queries";
 import type { Profile } from "@/lib/types";
 import { fmtDate, isOverdue } from "@/lib/dates";
-import { Avatar, PriorityBadge, TaskOwnerTag } from "./badges";
+import { Avatar, InternalTag, PriorityBadge, TaskOwnerTag } from "./badges";
+import { CategoryChip, OpsStatusChip } from "./ops/ops-bits";
+import { getTaskOptions } from "@/lib/fields";
+import type { MyOpsTask } from "@/lib/ops-data";
 import { StatusSelect } from "./status-select";
 import { EmptyState } from "./empty-state";
 import { getMe, getTeam } from "@/lib/auth";
@@ -33,21 +36,51 @@ function Due({ date, status, label }: { date: string | null; status: string; lab
   );
 }
 
+type Entry = { kind: "task"; t: TaskRow } | { kind: "ops"; o: MyOpsTask };
+const entryDue = (e: Entry) => (e.kind === "task" ? e.t.deadline : e.o.due_date);
+const opsPeople = (o: MyOpsTask) => [...new Set([o.owner_id, ...(o.helper_ids ?? []), ...(o.reviewer_ids ?? [])].filter((x): x is string => !!x))];
+
+/**
+ * Content tasks, plus (optionally) Internal & ops tracker tasks shown in the same list.
+ * Tracker rows link to /internal and show a purple Internal tag where the client would be.
+ * With mergeByDue, both kinds are interleaved by due date; otherwise tracker rows follow.
+ */
 export async function TaskTable({
   tasks,
+  ops = [],
+  mergeByDue = true,
+  limit,
   showClient = true,
   compact,
   empty,
 }: {
   tasks: TaskRow[];
+  ops?: MyOpsTask[];
+  mergeByDue?: boolean;
+  limit?: number;
   showClient?: boolean;
   compact?: boolean;
   empty?: React.ReactNode;
 }) {
-  const [me, team] = await Promise.all([getMe(), getTeam()]);
+  const [me, team, options] = await Promise.all([getMe(), getTeam(), ops.length ? getTaskOptions() : Promise.resolve([])]);
+  const categoryColors = Object.fromEntries(options.filter((o) => o.kind === "category").map((o) => [o.label, o.color]));
   const byId = new Map(team.map((p) => [p.id, p]));
   const canSignOff = me.role ? me.role.approve_status : true;
-  if (tasks.length === 0) {
+  let entries: Entry[] = [...tasks.map((t) => ({ kind: "task" as const, t })), ...ops.map((o) => ({ kind: "ops" as const, o }))];
+  if (ops.length && mergeByDue) {
+    entries = entries
+      .map((e, i) => ({ e, i }))
+      .sort((a, b) => {
+        const da = entryDue(a.e), db = entryDue(b.e);
+        if (da === db) return a.i - b.i;
+        if (!da) return 1;
+        if (!db) return -1;
+        return da < db ? -1 : 1;
+      })
+      .map((x) => x.e);
+  }
+  if (limit) entries = entries.slice(0, limit);
+  if (entries.length === 0) {
     return (
       <div className="card">
         {empty ?? (
@@ -62,7 +95,37 @@ export async function TaskTable({
     <>
       {/* Phones: stacked cards */}
       <ul className="card divide-y divide-zinc-100 overflow-hidden md:hidden">
-        {tasks.map((t) => (
+        {entries.map((e) => {
+          if (e.kind === "ops") {
+            const o = e.o;
+            return (
+              <li key={`ops-${o.id}`} className="relative px-4 py-3.5">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <Link href={`/internal/${o.id}`} className="font-medium text-zinc-900 after:absolute after:inset-0">
+                      {o.title}
+                    </Link>
+                    {o.category && (
+                      <div className="mt-0.5 text-xs">
+                        <CategoryChip label={o.category} colors={categoryColors} />
+                      </div>
+                    )}
+                  </div>
+                  <Assignees ids={opsPeople(o)} byId={byId} compact />
+                </div>
+                <div className="relative z-10 mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+                  <OpsStatusChip status={o.status} />
+                  <PriorityBadge priority={o.priority} />
+                  {showClient && <InternalTag />}
+                  <span className="ml-auto">
+                    <Due date={o.due_date} status={o.status} label="Due" />
+                  </span>
+                </div>
+              </li>
+            );
+          }
+          const t = e.t;
+          return (
           <li key={t.id} className="relative px-4 py-3.5">
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
@@ -82,7 +145,8 @@ export async function TaskTable({
               </span>
             </div>
           </li>
-        ))}
+          );
+        })}
       </ul>
 
       {/* Tablet and up: table */}
@@ -100,7 +164,48 @@ export async function TaskTable({
             </tr>
           </thead>
           <tbody>
-            {tasks.map((t) => (
+            {entries.map((e) => {
+              if (e.kind === "ops") {
+                const o = e.o;
+                return (
+                  <tr key={`ops-${o.id}`}>
+                    <td className="min-w-56">
+                      <Link href={`/internal/${o.id}`} className="font-medium text-zinc-900 hover:text-brand-700">
+                        {o.title}
+                      </Link>
+                      {o.category && (
+                        <div className="mt-1 text-xs">
+                          <CategoryChip label={o.category} colors={categoryColors} />
+                        </div>
+                      )}
+                    </td>
+                    {showClient && (
+                      <td>
+                        <Link href="/internal" className="hover:underline">
+                          <InternalTag />
+                        </Link>
+                      </td>
+                    )}
+                    {!compact && (
+                      <td>
+                        <Assignees ids={opsPeople(o)} byId={byId} />
+                      </td>
+                    )}
+                    <td>
+                      <PriorityBadge priority={o.priority} />
+                    </td>
+                    <td>
+                      <OpsStatusChip status={o.status} />
+                    </td>
+                    <td className="text-xs">
+                      <Due date={o.due_date} status={o.status} />
+                    </td>
+                    {!compact && <td className="text-xs text-zinc-300">—</td>}
+                  </tr>
+                );
+              }
+              const t = e.t;
+              return (
               <tr key={t.id}>
                 <td className="min-w-56">
                   <Link href={`/tasks/${t.id}`} className="font-medium text-zinc-900 hover:text-brand-700">
@@ -129,7 +234,8 @@ export async function TaskTable({
                 </td>
                 {!compact && <td className="text-xs text-zinc-700 tabular-nums">{fmtDate(t.publish_date) || <span className="text-zinc-300">—</span>}</td>}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

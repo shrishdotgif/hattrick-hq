@@ -30,6 +30,7 @@ export default async function InternalPage({ searchParams }: PageProps<"/interna
     missing = true;
   }
   const categories = options.filter((o) => o.kind === "category").map((o) => o.label);
+  const categoryColors = Object.fromEntries(options.filter((o) => o.kind === "category").map((o) => [o.label, o.color]));
   const open = tasks.filter((t) => t.status !== "done");
   const overdue = open.filter((t) => groupOf(t) === "overdue").length;
   const today = open.filter((t) => groupOf(t) === "today").length;
@@ -78,7 +79,7 @@ export default async function InternalPage({ searchParams }: PageProps<"/interna
         </div>
       ) : (
         <>
-          <OpsQuickAdd categories={categories} meId={me.id} defaults={{ category: f.category }} />
+          <OpsQuickAdd categories={categories} meId={me.id} defaults={{ category: f.category }} categoryColors={categoryColors} />
           <Suspense>
             <OpsToolbar categories={categories} people={people} />
           </Suspense>
@@ -89,9 +90,9 @@ export default async function InternalPage({ searchParams }: PageProps<"/interna
               </EmptyState>
             </div>
           ) : view === "board" ? (
-            <OpsBoard tasks={tasks} people={people} />
+            <OpsBoard tasks={tasks} people={people} categoryColors={categoryColors} />
           ) : (
-            <OpsList tasks={tasks} people={people} openDone={f.showDone} />
+            <OpsList tasks={tasks} people={people} openDone={f.showDone} categoryColors={categoryColors} />
           )}
         </>
       )}
