@@ -9,7 +9,7 @@ import type { VaultFile, VaultFolder } from "@/lib/types";
 
 const MAX_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB
 const NEEDS_MIGRATION =
-  "The client vault needs a one-time database update: run supabase/migrations/0010_client_vault.sql in the Supabase SQL Editor.";
+  "The client vault needs a one-time database update: run supabase/migrations/0011_client_vault.sql in the Supabase SQL Editor.";
 const NO_KEY =
   "Logins need an encryption key first: add VAULT_ENCRYPTION_KEY in Vercel (Settings → Environment Variables) and redeploy.";
 const friendly = (e: { code?: string; message: string }) =>

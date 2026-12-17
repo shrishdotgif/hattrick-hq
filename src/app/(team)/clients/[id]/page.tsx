@@ -199,7 +199,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 function VaultSetupNote() {
   return (
     <div className="card p-5 text-sm text-zinc-600">
-      The client vault needs a one-time database update: run <code className="font-mono text-xs">supabase/migrations/0010_client_vault.sql</code> in
+      The client vault needs a one-time database update: run <code className="font-mono text-xs">supabase/migrations/0011_client_vault.sql</code> in
       the Supabase SQL Editor, then reload this page.
     </div>
   );
