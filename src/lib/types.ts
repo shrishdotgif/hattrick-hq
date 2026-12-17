@@ -167,6 +167,8 @@ export type Notification = {
   id: string;
   type: string;
   task_id: string | null;
+  /** Internal & ops tracker task (from the 0010 database update). */
+  ops_task_id?: string | null;
   comment_id: string | null;
   asset_id: string | null;
   actor_id: string | null;

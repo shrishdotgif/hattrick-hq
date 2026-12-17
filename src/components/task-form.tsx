@@ -6,7 +6,7 @@ import { createTask, deleteTask, updateTask } from "@/app/actions/tasks";
 import { PRIORITIES, statusesFor } from "@/lib/constants";
 import type { Client, ClientFieldSetup, CustomValue, Profile, Task, TaskField, TaskOption } from "@/lib/types";
 import { resolveSetup } from "@/lib/field-setup";
-import { canSeeInternal, type Role } from "@/lib/permissions";
+import { type Role } from "@/lib/permissions";
 import { ChipSelect, PeopleSelect, type ChipOption } from "./chip-select";
 
 const SIGN_OFF = new Set(["approved", "scheduled", "published"]);
@@ -41,8 +41,8 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const canInternal = perms ? canSeeInternal(perms) : false;
-  const [internal, setInternal] = useState(task ? task.internal : defaultClientId === "internal" && canInternal);
+  // Internal & ops work now lives in its own tracker; only tasks created before the move can still be internal.
+  const internal = !!task?.internal;
   const [clientId, setClientId] = useState(task?.client_id ?? (defaultClientId !== "internal" ? defaultClientId : "") ?? "");
   const categories = options.filter((o) => o.kind === "category").map((o) => o.label);
   if (task?.category && !categories.includes(task.category)) categories.push(task.category);
@@ -92,32 +92,6 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
         </div>
       )}
       <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-        {(canInternal || internal) && (
-          <div className="col-span-2">
-            <label className="label">This task is for</label>
-            <div className="seg flex w-full">
-              {[
-                { value: false, label: "A client" },
-                { value: true, label: "Internal & ops" },
-              ].map((o) => (
-                <button
-                  key={o.label}
-                  type="button"
-                  disabled={lock || !canInternal}
-                  onClick={() => {
-                    if (internal === o.value) return;
-                    setInternal(o.value);
-                    setDirty(true);
-                  }}
-                  data-active={internal === o.value}
-                  className={`seg-item flex-1 disabled:cursor-not-allowed ${internal === o.value && o.value ? "!text-violet-700" : ""}`}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         {internal ? (
           <div className="col-span-2">
             {!lock && <input type="hidden" name="client_id" value="internal" />}

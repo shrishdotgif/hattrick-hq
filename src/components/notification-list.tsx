@@ -64,7 +64,9 @@ export function NotificationList({
               <div className="min-w-0 flex-1 text-sm">
                 <div className="text-zinc-600">
                   <span className="font-semibold text-zinc-900">{name}</span> {VERB[n.type] ?? "updated"}{" "}
-                  {n.task_id && <span className="font-semibold text-zinc-900">{tasks.get(n.task_id) ?? "a task"}</span>}
+                  {(n.task_id ?? n.ops_task_id) && (
+                    <span className="font-semibold text-zinc-900">{tasks.get((n.task_id ?? n.ops_task_id)!) ?? "a task"}</span>
+                  )}
                 </div>
                 {n.message && n.type !== "assigned" && n.type !== "review_requested" && (
                   <p className="mt-1.5 line-clamp-2 rounded-lg bg-white px-3 py-2 text-zinc-700 ring-1 ring-zinc-200/80">{plainBody(n.message)}</p>
