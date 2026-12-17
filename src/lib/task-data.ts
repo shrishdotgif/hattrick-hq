@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { TASK_SELECT, type TaskRow } from "@/lib/queries";
-import type { Asset, AssetVersion, Comment, Profile, TaskFile } from "@/lib/types";
+import type { Asset, AssetVersion, Comment, LinkedVaultFile, Profile, TaskFile } from "@/lib/types";
 
 /** Comments with their emoji reactions. */
 const COMMENT_SELECT = "*, reactions:comment_reactions(user_id,emoji)";
@@ -12,7 +12,7 @@ export type AssetWithLatest = Asset & { latest: AssetVersion | null; versions: n
 export async function loadTask(id: string) {
   const supabase = await createClient();
   // One round of requests: the client's people come embedded with the task.
-  const [{ data: task }, { data: comments }, { data: assets }, { data: captions }, { data: files }] = await Promise.all([
+  const [{ data: task }, { data: comments }, { data: assets }, { data: captions }, { data: files }, { data: vaultLinks }] = await Promise.all([
     supabase
       .from("tasks")
       .select(`${TASK_SELECT}, team_client:clients(client_members(profile:profiles(id,full_name,email,avatar_url,kind,job_role,app_role)))`)
@@ -23,6 +23,8 @@ export async function loadTask(id: string) {
     supabase.from("caption_versions").select("*").eq("task_id", id).order("created_at", { ascending: false }).limit(20),
     // Team only (RLS): clients get an empty list.
     supabase.from("task_files").select("*").eq("task_id", id).order("created_at"),
+    // Client vault files linked onto the task (team only; empty before the vault migration).
+    supabase.from("task_vault_links").select("section, file:client_files(*)").eq("task_id", id).order("created_at"),
   ]);
   if (!task) return null;
   const { team_client, ...taskRow } = task as unknown as TaskRow & {
@@ -63,6 +65,9 @@ export async function loadTask(id: string) {
     captions: (captions ?? []) as { id: string; body: string; created_at: string; created_by: string | null }[],
     clientPeople,
     files: (files ?? []) as TaskFile[],
+    vaultFiles: (vaultLinks ?? [])
+      .filter((l) => l.file)
+      .map((l) => ({ ...(l.file as unknown as LinkedVaultFile), section: l.section as LinkedVaultFile["section"] })),
   };
 }
 

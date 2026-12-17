@@ -176,3 +176,43 @@ export type Notification = {
   read_at: string | null;
   created_at: string;
 };
+
+/** A folder in a client's vault (Files tab). */
+export type VaultFolder = {
+  id: string;
+  client_id: string;
+  parent_id: string | null;
+  name: string;
+  created_by: string | null;
+  created_at: string;
+};
+
+/** A file or link saved in a client's vault. Team only. */
+export type VaultFile = {
+  id: string;
+  client_id: string;
+  folder_id: string | null;
+  kind: "file" | "link";
+  name: string;
+  url: string | null;
+  storage_key: string | null;
+  mime: string | null;
+  size_bytes: number | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+/** A vault file linked onto a task, and which files section it shows in. */
+export type LinkedVaultFile = VaultFile & { section: "client" | "attachment" | "link" };
+
+/** A saved login. The password never leaves the server unless someone clicks Reveal or Copy. */
+export type ClientLogin = {
+  id: string;
+  client_id: string;
+  platform: string;
+  username: string | null;
+  url: string | null;
+  notes: string | null;
+  has_secret: boolean;
+  updated_at: string;
+};
