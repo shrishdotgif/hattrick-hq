@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { deleteAsset, renameAsset, setAssetStatus } from "@/app/actions/assets";
 import type { Asset, AssetVersion, Comment, Profile, Stroke } from "@/lib/types";
@@ -261,9 +260,11 @@ export function AssetReview({
       {/* Viewer */}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Link href={backHref} className="btn-ghost -ml-2 max-w-full text-zinc-500">
+          {/* A plain link on purpose: an in-app link to /tasks/<id> is caught by the task pop-up,
+              but going back from a deliverable should land on the full task page. */}
+          <a href={backHref} className="btn-ghost -ml-2 max-w-full text-zinc-500">
             <ArrowLeft className="h-4 w-4 shrink-0" /> <span className="truncate">{taskTitle}</span>
-          </Link>
+          </a>
           <span className="text-zinc-300">/</span>
           <AssetTitle asset={asset} editable={isTeam && canUpload} />
           <AssetStatusChip status={asset.status} />
@@ -600,7 +601,6 @@ function StatusButtons({
 
 function DeleteAsset({ assetId, backHref }: { assetId: string; backHref: string }) {
   const [pending, start] = useTransition();
-  const router = useRouter();
   return (
     <button
       disabled={pending}
@@ -611,7 +611,7 @@ function DeleteAsset({ assetId, backHref }: { assetId: string; backHref: string 
         start(async () => {
           const r = await deleteAsset(assetId);
           if (r && "error" in r && r.error) alert(r.error);
-          else router.push(backHref);
+          else window.location.assign(backHref);
         });
       }}
     >
