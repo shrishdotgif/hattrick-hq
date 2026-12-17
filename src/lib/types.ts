@@ -5,6 +5,8 @@ export type Profile = {
   email: string;
   full_name: string | null;
   avatar_url: string | null;
+  /** Where an uploaded profile picture is stored. Missing before the 0012 database update. */
+  avatar_key?: string | null;
   kind: "team" | "client";
   app_role: "admin" | "manager" | "member";
   job_role: string | null;

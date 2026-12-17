@@ -140,14 +140,26 @@ function tone(seed: string) {
 export function Avatar({ profile, size = 24 }: { profile: Pick<Profile, "full_name" | "email" | "avatar_url"> | null; size?: number }) {
   const name = profile ? profile.full_name || profile.email : "?";
   const initials = name
-    .split(/[\s@.]+/)
+    .split(/[^\p{L}\p{N}]+/u) // letters and digits only, so "Priya (Client)" is PC, not P(
     .filter(Boolean)
     .slice(0, 2)
     .map((s) => s[0]?.toUpperCase())
     .join("");
   if (profile?.avatar_url) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={profile.avatar_url} alt={name} width={size} height={size} className="shrink-0 rounded-full ring-1 ring-black/5" style={{ width: size, height: size }} referrerPolicy="no-referrer" />;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={profile.avatar_url}
+        alt={name}
+        title={name}
+        width={size}
+        height={size}
+        loading="lazy"
+        className="inline-block shrink-0 rounded-full bg-white object-cover ring-1 ring-black/5"
+        style={{ width: size, height: size }}
+        referrerPolicy="no-referrer"
+      />
+    );
   }
   return (
     <span

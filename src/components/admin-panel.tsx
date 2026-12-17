@@ -11,6 +11,7 @@ import {
 } from "@/lib/permissions";
 import type { Client, Profile, TaskField, TaskOption } from "@/lib/types";
 import { Avatar, ClientDot, ClientMark } from "./badges";
+import { EditableAvatar } from "./profile-picture";
 import { EditClientButton } from "./edit-client-button";
 import { FieldsAdmin } from "./fields-admin";
 
@@ -133,7 +134,7 @@ function People({
                 <tr key={p.id} className="border-b border-zinc-100 align-top last:border-0">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
-                      <Avatar profile={p} size={30} />
+                      {me.role?.manage_team ? <EditableAvatar person={p} size={30} /> : <Avatar profile={p} size={30} />}
                       <div>
                         <div className="font-medium">
                           {p.full_name || p.email}

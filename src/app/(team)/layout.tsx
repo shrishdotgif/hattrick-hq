@@ -72,12 +72,14 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
           </nav>
         </Suspense>
         <div className="m-3 flex items-center gap-2.5 rounded-xl border border-zinc-200/80 bg-white p-2.5 shadow-xs">
-          <Avatar profile={me} size={32} />
+          <Link href="/settings" className="rounded-full" title="Change your picture">
+            <Avatar profile={me} size={32} />
+          </Link>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">{displayName(me)}</div>
             <div className="truncate text-xs text-zinc-500">{me.role?.name ?? me.job_role ?? me.app_role[0].toUpperCase() + me.app_role.slice(1)}</div>
           </div>
-          <Link href="/settings" className="icon-btn" title="Notification settings" aria-label="Notification settings">
+          <Link href="/settings" className="icon-btn" title="Settings" aria-label="Settings">
             <Settings className="h-4 w-4" />
           </Link>
           <form action={signOut}>
@@ -115,7 +117,7 @@ function MobileHeader({ me, isAdmin, internal }: { me: Awaited<ReturnType<typeof
             <Users className="h-[18px] w-[18px]" />
           </Link>
         )}
-        <Link href="/settings" className="icon-btn" aria-label="Notification settings">
+        <Link href="/settings" className="icon-btn" aria-label="Settings">
           <Settings className="h-[18px] w-[18px]" />
         </Link>
         <form action={signOut}>
@@ -123,7 +125,9 @@ function MobileHeader({ me, isAdmin, internal }: { me: Awaited<ReturnType<typeof
             <LogOut className="h-[18px] w-[18px]" />
           </button>
         </form>
-        <Avatar profile={me} size={28} />
+        <Link href="/settings" className="rounded-full" aria-label="Your picture and settings">
+          <Avatar profile={me} size={28} />
+        </Link>
       </div>
     </header>
   );
