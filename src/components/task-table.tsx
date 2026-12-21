@@ -7,7 +7,7 @@ import { Avatar, InternalTag, PriorityBadge, TaskOwnerTag } from "./badges";
 import { CategoryChip, OpsStatusChip } from "./ops/ops-bits";
 import { getTaskOptions } from "@/lib/fields";
 import type { MyOpsTask } from "@/lib/ops-data";
-import { StatusSelect } from "./status-select";
+import { PrioritySelect, StatusSelect } from "./status-select";
 import { EmptyState } from "./empty-state";
 import { getMe, getTeam } from "@/lib/auth";
 
@@ -66,6 +66,8 @@ export async function TaskTable({
   const categoryColors = Object.fromEntries(options.filter((o) => o.kind === "category").map((o) => [o.label, o.color]));
   const byId = new Map(team.map((p) => [p.id, p]));
   const canSignOff = me.role ? me.role.approve_status : true;
+  const canEdit = me.role ? me.role.edit_tasks : true;
+  const priorityOf = (t: TaskRow) => (canEdit ? <PrioritySelect taskId={t.id} priority={t.priority} /> : <PriorityBadge priority={t.priority} />);
   let entries: Entry[] = [...tasks.map((t) => ({ kind: "task" as const, t })), ...ops.map((o) => ({ kind: "ops" as const, o }))];
   if (ops.length && mergeByDue) {
     entries = entries
@@ -138,7 +140,7 @@ export async function TaskTable({
             </div>
             <div className="relative z-10 mt-2.5 flex flex-wrap items-center gap-2 text-xs">
               <StatusSelect taskId={t.id} status={t.status} canSignOff={canSignOff} internal={t.internal} />
-              <PriorityBadge priority={t.priority} />
+              {priorityOf(t)}
               {showClient && <TaskOwnerTag task={t} />}
               <span className="ml-auto">
                 <Due date={t.deadline} status={t.status} label="Due" />
@@ -223,9 +225,7 @@ export async function TaskTable({
                   <Assignees ids={t.assignee_ids ?? (t.assignee_id ? [t.assignee_id] : [])} byId={byId} />
                 </td>
                 )}
-                <td>
-                  <PriorityBadge priority={t.priority} />
-                </td>
+                <td>{priorityOf(t)}</td>
                 <td>
                   <StatusSelect taskId={t.id} status={t.status} canSignOff={canSignOff} internal={t.internal} />
                 </td>

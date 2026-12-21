@@ -9,7 +9,8 @@ import { TaskForm, TitleEditor } from "@/components/task-form";
 import { CommentThread } from "@/components/comment-thread";
 import { AssetGrid } from "@/components/asset-grid";
 import { AssetUploader } from "@/components/asset-uploader";
-import { InternalTag, ClientTag, PriorityBadge, StatusBadge } from "@/components/badges";
+import { InternalTag, ClientTag, PriorityBadge } from "@/components/badges";
+import { PrioritySelect, StatusSelect } from "@/components/status-select";
 import { timeAgo } from "@/lib/dates";
 import { canDeleteTask } from "@/lib/permissions";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -65,8 +66,8 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
         </div>
         <TitleEditor task={task} editable={!!me.role?.edit_tasks} />
         <div className="flex flex-wrap items-center gap-2 px-1">
-          <StatusBadge status={task.status} />
-          <PriorityBadge priority={task.priority} />
+          <StatusSelect taskId={task.id} status={task.status} canSignOff={me.role ? me.role.approve_status : true} internal={task.internal} />
+          {me.role?.edit_tasks ? <PrioritySelect taskId={task.id} priority={task.priority} /> : <PriorityBadge priority={task.priority} />}
           {task.client_visible && (
             <span className="chip bg-amber-50 text-amber-800 ring-amber-600/25">
               <Eye className="h-3 w-3" /> Visible to client
