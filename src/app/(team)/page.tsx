@@ -10,6 +10,11 @@ import { fmtDate, isOverdue } from "@/lib/dates";
 import { canReview, canSeeInternal } from "@/lib/permissions";
 import { countMyReviews } from "@/lib/reviews";
 import { fetchMyOpsTasks } from "@/lib/ops-data";
+import { pageMeta } from "@/lib/page-meta";
+
+export async function generateMetadata() {
+  return pageMeta("Home", "Home");
+}
 
 export default async function Home() {
   const today = format(new Date(), "yyyy-MM-dd");

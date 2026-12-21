@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth"];
+// /api/branding serves the workspace logo and tab icon, which the sign-in page shows too.
+const PUBLIC_PATHS = ["/login", "/auth", "/api/branding"];
 
 /**
  * The site's own address (NEXT_PUBLIC_SITE_URL), when it is a custom domain.

@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addLink, deleteFile, requestFileUpload, saveFile } from "@/app/actions/files";
-import { unlinkVaultFile } from "@/app/actions/vault";
+import { unlinkVaultFile, unlinkVaultFolder } from "@/app/actions/vault";
 import { diagnoseUpload } from "@/app/actions/assets";
-import { FolderOpen, Lock, Paperclip, Plus } from "lucide-react";
-import type { LinkedVaultFile, TaskFile } from "@/lib/types";
+import { ChevronRight, Folder, FolderOpen, Lock, Paperclip, Plus } from "lucide-react";
+import type { LinkedVaultFile, LinkedVaultFolder, TaskFile, VaultFile, VaultFolder } from "@/lib/types";
 import { droppedFiles } from "@/lib/dropped-files";
 import { BLOCKED, putWithProgress } from "./asset-uploader";
 import { VaultIcon, openVaultItem } from "./client-vault";
@@ -53,6 +53,7 @@ export function TaskFiles({
   taskId,
   files,
   vaultFiles = [],
+  vaultFolders = [],
   clientId = null,
   canUpload,
   canEditLinks,
@@ -62,6 +63,8 @@ export function TaskFiles({
   files: TaskFile[];
   /** Files from the client's vault linked onto this task. */
   vaultFiles?: LinkedVaultFile[];
+  /** Whole vault folders linked onto this task, with what is inside them now. */
+  vaultFolders?: LinkedVaultFolder[];
   /** The task's client, which has the vault to pick from (none for internal tasks). */
   clientId?: string | null;
   canUpload: boolean;
@@ -72,7 +75,15 @@ export function TaskFiles({
   const [picking, setPicking] = useState<Kind | "link" | null>(null);
   const list = (k: Kind | "link") => files.filter((f) => f.kind === k);
   const fromVault = (k: Kind | "link") => vaultFiles.filter((f) => f.section === k);
-  const total = files.length + vaultFiles.length;
+  const foldersIn = (k: Kind | "link") => vaultFolders.filter((f) => f.section === k);
+  // A linked folder counts once, however much is inside it.
+  const inSection = (k: Kind | "link") => list(k).length + fromVault(k).length + foldersIn(k).length;
+  const total = files.length + vaultFiles.length + vaultFolders.length;
+  // Files in a section, counting each linked folder's files, for "Download all".
+  const downloadableIn = (k: Kind) =>
+    list(k).filter((f) => f.storage_key).length +
+    fromVault(k).filter((f) => f.kind === "file").length +
+    foldersIn(k).reduce((n, f) => n + f.files.filter((x) => x.kind === "file").length, 0);
   // "From client vault" sits next to every add button when the task has a client.
   const vaultButton = (k: Kind | "link") =>
     clientId ? (
@@ -99,17 +110,16 @@ export function TaskFiles({
               <div className="min-w-0">
                 <h3 className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900">
                   {s.title}
-                  {list(s.kind).length + fromVault(s.kind).length > 0 && (
-                    <span className="text-xs font-normal text-zinc-400 tabular-nums">{list(s.kind).length + fromVault(s.kind).length}</span>
-                  )}
+                  {inSection(s.kind) > 0 && <span className="text-xs font-normal text-zinc-400 tabular-nums">{inSection(s.kind)}</span>}
                 </h3>
                 <p className="truncate text-xs text-zinc-500" title={s.hint}>{s.hint}</p>
               </div>
-              {s.kind !== "link" && list(s.kind).length > 1 && <DownloadAll files={list(s.kind)} />}
+              {s.kind !== "link" && downloadableIn(s.kind) > 1 && <DownloadAll href={`/api/files/zip?task=${taskId}&section=${s.kind}`} />}
             </div>
+            <VaultFolderRows taskId={taskId} clientId={clientId} folders={foldersIn(s.kind)} canEdit={s.kind === "link" ? canEditLinks : canUpload} onPreview={setPreview} />
             <VaultRows taskId={taskId} files={fromVault(s.kind)} canEdit={s.kind === "link" ? canEditLinks : canUpload} onPreview={setPreview} />
             {s.kind === "link" ? (
-              <Links taskId={taskId} links={list("link")} canEdit={canEditLinks} meId={meId} hasVault={fromVault("link").length > 0} vaultButton={vaultButton("link")} />
+              <Links taskId={taskId} links={list("link")} canEdit={canEditLinks} meId={meId} hasVault={fromVault("link").length + foldersIn("link").length > 0} vaultButton={vaultButton("link")} />
             ) : (
               <FileList
                 taskId={taskId}
@@ -118,7 +128,7 @@ export function TaskFiles({
                 canUpload={canUpload}
                 meId={meId}
                 onPreview={setPreview}
-                hasVault={fromVault(s.kind).length > 0}
+                hasVault={fromVault(s.kind).length + foldersIn(s.kind).length > 0}
                 vaultButton={vaultButton(s.kind)}
               />
             )}
@@ -127,33 +137,28 @@ export function TaskFiles({
       </div>
       {preview && <Preview file={preview} onClose={() => setPreview(null)} />}
       {picking && clientId && (
-        <VaultPicker taskId={taskId} clientId={clientId} section={picking} linked={new Set(vaultFiles.map((f) => f.id))} onClose={() => setPicking(null)} />
+        <VaultPicker
+          taskId={taskId}
+          clientId={clientId}
+          section={picking}
+          linked={new Set(vaultFiles.map((f) => f.id))}
+          linkedFolders={new Set(vaultFolders.map((f) => f.id))}
+          onClose={() => setPicking(null)}
+        />
       )}
     </section>
   );
 }
 
-function DownloadAll({ files }: { files: TaskFile[] }) {
+/**
+ * One .zip of everything, built on the server. Separate downloads fired one after another get
+ * blocked by Chrome ("download multiple files?") and Safari, so only the first file arrived.
+ */
+export function DownloadAll({ href, label = "Download all" }: { href: string; label?: string }) {
   return (
-    <button
-      type="button"
-      className="text-xs font-medium text-zinc-500 hover:text-zinc-900"
-      onClick={() => {
-        // One download per file, a moment apart so the browser doesn't drop any.
-        files.forEach((f, i) =>
-          setTimeout(() => {
-            const a = document.createElement("a");
-            a.href = `/api/files/${f.id}?download`;
-            a.download = f.name;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-          }, i * 400),
-        );
-      }}
-    >
-      Download all
-    </button>
+    <a href={href} download className="text-xs font-medium text-zinc-500 hover:text-zinc-900" title="Download everything as one .zip">
+      {label}
+    </a>
   );
 }
 
@@ -480,6 +485,160 @@ function VaultRows({ taskId, files, canEdit, onPreview }: { taskId: string; file
       ))}
       {error && <p className="text-xs text-rose-600">{error}</p>}
     </div>
+  );
+}
+
+/**
+ * Whole vault folders linked onto a section. Live: they show what is in the folder now, so files
+ * added to it later appear here too. Collapsed to one row; open it to browse, sub-folders included.
+ * Removing only unlinks the folder from the task (it stays in the vault).
+ */
+function VaultFolderRows({
+  taskId, clientId, folders, canEdit, onPreview,
+}: { taskId: string; clientId: string | null; folders: LinkedVaultFolder[]; canEdit: boolean; onPreview: (f: PreviewFile) => void }) {
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  if (!folders.length) return null;
+  const toggle = (id: string) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  return (
+    <div className="mb-1.5 space-y-1.5">
+      {folders.map((f) => {
+        const isOpen = open.has(f.id);
+        const fileCount = f.files.filter((x) => x.kind === "file").length;
+        const linkCount = f.files.length - fileCount;
+        const summary = [
+          fileCount && `${fileCount} file${fileCount === 1 ? "" : "s"}`,
+          linkCount && `${linkCount} link${linkCount === 1 ? "" : "s"}`,
+        ].filter(Boolean).join(", ") || "Empty";
+        const downloadable = f.files.filter((x) => x.kind === "file");
+        return (
+          <div key={f.id} className="group/folder overflow-hidden rounded-lg border border-zinc-200/80 bg-white text-sm shadow-xs transition hover:border-zinc-300">
+            <div className="flex items-center gap-2 px-2.5 py-2">
+              <button
+                type="button"
+                onClick={() => toggle(f.id)}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                aria-expanded={isOpen}
+                title={isOpen ? "Hide what's inside" : "Show what's inside"}
+              >
+                <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-amber-50 text-amber-600">
+                  {isOpen ? <FolderOpen className="h-4 w-4" /> : <Folder className="h-4 w-4" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 font-medium text-zinc-900 [overflow-wrap:anywhere]">{f.name}</span>
+                  <span className="block truncate text-xs text-zinc-500">
+                    <span className="mr-1.5 rounded bg-amber-50 px-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700" title="A live folder from the client's vault: new files added to it show up here">
+                      Vault
+                    </span>
+                    {summary}
+                  </span>
+                </span>
+              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  className="hidden shrink-0 rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 group-hover/folder:block"
+                  aria-label={`Remove the ${f.name} folder from this task`}
+                  title="Remove from this task (stays in the vault)"
+                  onClick={() =>
+                    start(async () => {
+                      setError(null);
+                      const r = await unlinkVaultFolder({ taskId, folderId: f.id });
+                      if ("error" in r && r.error) setError(r.error);
+                    })
+                  }
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            {isOpen && (
+              <div className="border-t border-zinc-100 bg-zinc-50/60 px-1.5 py-1.5">
+                <FolderTree parentId={f.id} folders={f.subfolders} files={f.files} onPreview={onPreview} />
+                <div className="mt-1 flex items-center justify-between gap-2 px-1.5 pt-1 text-xs">
+                  {clientId ? (
+                    <a href={`/clients/${clientId}?view=files&folder=${f.id}`} className="font-medium text-zinc-500 hover:text-zinc-900">
+                      Open in vault
+                    </a>
+                  ) : <span />}
+                  {downloadable.length > 0 && <DownloadAll href={`/api/files/zip?folder=${f.id}`} />}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {error && <p className="text-xs text-rose-600">{error}</p>}
+    </div>
+  );
+}
+
+/** What is inside a linked folder: sub-folders first (each opens in place), then files and links. */
+function FolderTree({
+  parentId, folders, files, onPreview, depth = 0,
+}: { parentId: string; folders: VaultFolder[]; files: VaultFile[]; onPreview: (f: PreviewFile) => void; depth?: number }) {
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const subs = folders.filter((x) => x.parent_id === parentId);
+  const here = files.filter((x) => x.folder_id === parentId);
+  if (!subs.length && !here.length)
+    return <p className="px-2 py-1.5 text-xs text-zinc-400">{depth ? "Empty folder" : "This folder is empty. Files added to it in the vault show up here."}</p>;
+  return (
+    <ul className={depth ? "ml-3 border-l border-zinc-200 pl-1.5" : ""}>
+      {subs.map((s) => {
+        const isOpen = open.has(s.id);
+        return (
+          <li key={s.id}>
+            <button
+              type="button"
+              onClick={() =>
+                setOpen((o) => {
+                  const n = new Set(o);
+                  if (n.has(s.id)) n.delete(s.id);
+                  else n.add(s.id);
+                  return n;
+                })
+              }
+              className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left hover:bg-white"
+              aria-expanded={isOpen}
+            >
+              <ChevronRight className={`h-3 w-3 shrink-0 text-zinc-400 transition-transform ${isOpen ? "rotate-90" : ""}`} />
+              <Folder className="h-4 w-4 shrink-0 text-amber-500" />
+              <span className="truncate font-medium text-zinc-800">{s.name}</span>
+            </button>
+            {isOpen && <FolderTree parentId={s.id} folders={folders} files={files} onPreview={onPreview} depth={depth + 1} />}
+          </li>
+        );
+      })}
+      {here.map((x) => (
+        <li key={x.id} className="group/item flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-white">
+          <span className="w-3 shrink-0" />
+          <VaultIcon file={x} size={22} />
+          {/* Narrow columns: the name gets the room; size or site is in the tooltip, download shows on hover. */}
+          <button
+            type="button"
+            onClick={() => openVaultItem(x, onPreview)}
+            className="min-w-0 flex-1 text-left"
+            title={`${x.name} · ${x.kind === "link" ? x.url : fmtSize(x.size_bytes)}`}
+          >
+            <span className="block truncate text-zinc-800 hover:underline">{x.name}</span>
+          </button>
+          {x.kind === "file" && (
+            <a href={`/api/files/${x.id}?download`} className="shrink-0 rounded p-0.5 text-zinc-400 opacity-0 hover:bg-zinc-100 hover:text-zinc-900 focus:opacity-100 group-hover/item:opacity-100 [@media(hover:none)]:opacity-100" aria-label={`Download ${x.name}`} title="Download">
+              <DownloadIcon />
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

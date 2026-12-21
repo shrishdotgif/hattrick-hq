@@ -4,6 +4,11 @@ import { loadNotifications } from "@/lib/notifications";
 import { NotificationList } from "@/components/notification-list";
 import { markNotificationsRead } from "@/app/actions/misc";
 import { PushPrompt } from "@/components/push-controls";
+import { pageMeta } from "@/lib/page-meta";
+
+export async function generateMetadata() {
+  return pageMeta("Notifications", "Notifications");
+}
 
 export default async function NotificationsPage() {
   const [, { items, actors, tasks }] = await Promise.all([requireTeam(), getUserId().then(loadNotifications)]);

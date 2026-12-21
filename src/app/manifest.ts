@@ -1,10 +1,12 @@
 import type { MetadataRoute } from "next";
+import { getBranding } from "@/lib/branding";
 
-// Lets people add Hattrick HQ to their phone's Home Screen, which iPhone needs for push alerts.
-export default function manifest(): MetadataRoute.Manifest {
+// Lets people add the app to their phone's Home Screen, which iPhone needs for push alerts.
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const { name } = await getBranding();
   return {
-    name: "Hattrick HQ",
-    short_name: "Hattrick HQ",
+    name,
+    short_name: name,
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",

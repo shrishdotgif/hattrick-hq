@@ -9,11 +9,15 @@ import { TaskForm, TitleEditor } from "@/components/task-form";
 import { CommentThread } from "@/components/comment-thread";
 import { AssetGrid } from "@/components/asset-grid";
 import { AssetUploader } from "@/components/asset-uploader";
-import { InternalTag, ClientTag, PriorityBadge, StatusBadge } from "@/components/badges";
+import { InternalTag, ClientTag, PriorityBadge } from "@/components/badges";
+import { PrioritySelect, StatusSelect } from "@/components/status-select";
 import { timeAgo } from "@/lib/dates";
+import { hasPriority } from "@/lib/constants";
 import { canDeleteTask } from "@/lib/permissions";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { ReviewSection } from "@/components/review-section";
+import { DuplicateTaskButton } from "@/components/duplicate-task";
+import { SendToClientToggle } from "@/components/send-to-client";
 import { ChevronRight, Eye, History, Images, MessageSquare, SlidersHorizontal } from "lucide-react";
 
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
@@ -46,6 +50,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
           <span className="text-xs font-medium text-zinc-500">Task</span>
           <div className="ml-auto flex flex-wrap items-center gap-0.5">
             {fullPage && <CopyLinkButton path={`/tasks/${task.id}`} />}
+            {!!me.role?.create_tasks && <DuplicateTaskButton kind="task" id={task.id} />}
             {!task.internal && (
               <a
                 href={`/client-view/${task.client_id}/posts/${task.id}`}
@@ -66,12 +71,12 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
         </div>
         <TitleEditor task={task} editable={!!me.role?.edit_tasks} />
         <div className="flex flex-wrap items-center gap-2 px-1">
-          <StatusBadge status={task.status} />
-          <PriorityBadge priority={task.priority} />
-          {task.client_visible && (
-            <span className="chip bg-amber-50 text-amber-800 ring-amber-600/25">
-              <Eye className="h-3 w-3" /> Visible to client
-            </span>
+          <StatusSelect taskId={task.id} status={task.status} canSignOff={me.role ? me.role.approve_status : true} internal={task.internal} />
+          {!hasPriority(task.status) ? null : me.role?.edit_tasks ? <PrioritySelect taskId={task.id} priority={task.priority} /> : <PriorityBadge priority={task.priority} />}
+          {!task.internal && (
+            <div className="w-full sm:ml-auto sm:w-auto">
+              <SendToClientToggle taskId={task.id} visible={task.client_visible} canSend={me.role ? me.role.send_to_client : true} />
+            </div>
           )}
         </div>
       </div>
@@ -118,7 +123,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
               {canUpload && <AssetUploader taskId={task.id} />}
             </div>
           </section>
-          <TaskFiles taskId={task.id} files={files} vaultFiles={data.vaultFiles} clientId={task.internal ? null : task.client_id} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} />
+          <TaskFiles taskId={task.id} files={files} vaultFiles={data.vaultFiles} vaultFolders={data.vaultFolders} clientId={task.internal ? null : task.client_id} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} />
           <section className="card" id="comments">
             <div className="card-header">
               <h2 className="card-title">
@@ -131,24 +136,23 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
           </section>
         </div>
         <aside className="card h-fit lg:sticky lg:top-6">
-          <div className="card-header">
-            <h2 className="card-title">
-              <SlidersHorizontal /> Details
-            </h2>
-          </div>
-          <div className="p-5">
-            <TaskForm
-              task={task}
-              clients={clients}
-              team={team}
-              canDelete={canDelete}
-              options={options}
-              fields={fields}
-              setups={setups}
-              perms={me.role}
-              reviewerPool={reviewerPool}
-            />
-          </div>
+          {/* The form draws the card's header itself, so its Saving / Saved note sits beside "Details". */}
+          <TaskForm
+            task={task}
+            clients={clients}
+            team={team}
+            canDelete={canDelete}
+            options={options}
+            fields={fields}
+            setups={setups}
+            perms={me.role}
+            reviewerPool={reviewerPool}
+            heading={
+              <h2 className="card-title">
+                <SlidersHorizontal /> Details
+              </h2>
+            }
+          />
         </aside>
       </div>
     </div>

@@ -14,7 +14,6 @@ import type { Profile } from "@/lib/types";
 
 type Result = { ok: true; id?: string } | { error: string };
 
-const PRIORITIES = ["low", "medium", "high", "urgent"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
@@ -33,7 +32,8 @@ function clean(patch: Record<string, unknown>) {
   if ("title" in patch) out.title = str(patch.title, 300);
   if ("notes" in patch) out.notes = str(patch.notes, 20000) || null;
   if ("status" in patch && OPS_STATUSES.some((s) => s.value === patch.status)) out.status = patch.status as OpsTask["status"];
-  if ("priority" in patch && PRIORITIES.includes(String(patch.priority))) out.priority = patch.priority as OpsTask["priority"];
+  // Priorities are admin-edited; the database only accepts ones on its list.
+  if ("priority" in patch && /^[a-z0-9_]{1,60}$/.test(String(patch.priority))) out.priority = patch.priority as OpsTask["priority"];
   if ("category" in patch) out.category = str(patch.category, 80) || null;
   if ("owner_id" in patch) out.owner_id = UUID_RE.test(String(patch.owner_id ?? "")) ? String(patch.owner_id) : null;
   if ("helper_ids" in patch && Array.isArray(patch.helper_ids))
@@ -194,4 +194,32 @@ export async function deleteOpsComment(commentId: string): Promise<Result> {
   if (!data?.length) return { error: "You can only delete your own comments" };
   done();
   return { ok: true };
+}
+
+/**
+ * Makes a fresh copy of an internal task: notes, people, due date, links and checklist (all unticked).
+ * It starts as To do, doesn't repeat (so a repeating task never turns into two series), and has no comments.
+ */
+export async function duplicateOpsTask(taskId: string): Promise<Result> {
+  try {
+    await me();
+    const supabase = await createClient();
+    const { data: src } = await supabase.from("ops_tasks").select("*").eq("id", taskId).maybeSingle();
+    if (!src) return { error: "This task no longer exists" };
+    const t = src as OpsTask;
+    return await createOpsTask({
+      title: `${t.title.slice(0, 290)} (copy)`,
+      notes: t.notes,
+      priority: t.priority,
+      category: t.category,
+      owner_id: t.owner_id,
+      helper_ids: t.helper_ids,
+      reviewer_ids: t.reviewer_ids,
+      due_date: t.due_date,
+      checklist: (t.checklist ?? []).map((i) => ({ text: i.text, done: false })),
+      links: (t.links ?? []).map((l) => ({ name: l.name, url: l.url })),
+    });
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
 }

@@ -3,13 +3,16 @@ import { ListTodo } from "lucide-react";
 import type { TaskRow } from "@/lib/queries";
 import type { Profile } from "@/lib/types";
 import { fmtDate, isOverdue } from "@/lib/dates";
+import { hasPriority } from "@/lib/constants";
 import { Avatar, InternalTag, PriorityBadge, TaskOwnerTag } from "./badges";
 import { CategoryChip, OpsStatusChip } from "./ops/ops-bits";
 import { getTaskOptions } from "@/lib/fields";
 import type { MyOpsTask } from "@/lib/ops-data";
-import { StatusSelect } from "./status-select";
+import { PrioritySelect, StatusSelect } from "./status-select";
+import { TaskRowMenu } from "./duplicate-task";
 import { EmptyState } from "./empty-state";
 import { getMe, getTeam } from "@/lib/auth";
+import { getWorkflowHelpers } from "@/lib/workflow-data";
 
 function Meta({ t, showClient }: { t: TaskRow; showClient: boolean }) {
   const bits = [!showClient && t.internal ? t.category : null, t.campaign, t.content_type, (t.platforms ?? []).join(" + ")].filter(Boolean);
@@ -62,10 +65,15 @@ export async function TaskTable({
   compact?: boolean;
   empty?: React.ReactNode;
 }) {
-  const [me, team, options] = await Promise.all([getMe(), getTeam(), ops.length ? getTaskOptions() : Promise.resolve([])]);
+  const [me, team, options, wf] = await Promise.all([getMe(), getTeam(), ops.length ? getTaskOptions() : Promise.resolve([]), getWorkflowHelpers()]);
   const categoryColors = Object.fromEntries(options.filter((o) => o.kind === "category").map((o) => [o.label, o.color]));
   const byId = new Map(team.map((p) => [p.id, p]));
   const canSignOff = me.role ? me.role.approve_status : true;
+  const canEdit = me.role ? me.role.edit_tasks : true;
+  // Finished posts (Approved, Scheduled, Published) have no priority to show.
+  const priorityOf = (t: TaskRow) =>
+    !hasPriority(t.status) ? null : canEdit ? <PrioritySelect taskId={t.id} priority={t.priority} /> : <PriorityBadge priority={t.priority} />;
+  const canCreate = me.role ? me.role.create_tasks : true;
   let entries: Entry[] = [...tasks.map((t) => ({ kind: "task" as const, t })), ...ops.map((o) => ({ kind: "ops" as const, o }))];
   if (ops.length && mergeByDue) {
     entries = entries
@@ -120,6 +128,7 @@ export async function TaskTable({
                   <span className="ml-auto">
                     <Due date={o.due_date} status={o.status} label="Due" />
                   </span>
+                  <TaskRowMenu kind="ops" id={o.id} title={o.title} />
                 </div>
               </li>
             );
@@ -138,10 +147,12 @@ export async function TaskTable({
             </div>
             <div className="relative z-10 mt-2.5 flex flex-wrap items-center gap-2 text-xs">
               <StatusSelect taskId={t.id} status={t.status} canSignOff={canSignOff} internal={t.internal} />
-              <PriorityBadge priority={t.priority} />
+              {priorityOf(t)}
               {showClient && <TaskOwnerTag task={t} />}
-              <span className="ml-auto">
+              {/* Due date and menu wrap together, so the menu never sits on a line of its own. */}
+              <span className="ml-auto flex items-center gap-2">
                 <Due date={t.deadline} status={t.status} label="Due" />
+                <TaskRowMenu kind="task" id={t.id} title={t.title} canDuplicate={canCreate} />
               </span>
             </div>
           </li>
@@ -156,11 +167,12 @@ export async function TaskTable({
             <tr>
               <th>Task</th>
               {showClient && <th>Client</th>}
-              {!compact && <th>Assigned to</th>}
-              <th>Priority</th>
-              <th>Status</th>
-              <th>Deadline</th>
-              {!compact && <th>Publish</th>}
+              {!compact && <th>{wf.label("assignees", "Assigned to")}</th>}
+              <th>{wf.label("priority", "Priority")}</th>
+              <th>{wf.label("status", "Status")}</th>
+              <th>{wf.label("deadline", "Deadline")}</th>
+              {!compact && <th>{wf.label("publish_date", "Publish")}</th>}
+              <th className="w-10"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -201,6 +213,9 @@ export async function TaskTable({
                       <Due date={o.due_date} status={o.status} />
                     </td>
                     {!compact && <td className="text-xs text-zinc-300">—</td>}
+                    <td className="text-right">
+                      <TaskRowMenu kind="ops" id={o.id} title={o.title} />
+                    </td>
                   </tr>
                 );
               }
@@ -223,9 +238,7 @@ export async function TaskTable({
                   <Assignees ids={t.assignee_ids ?? (t.assignee_id ? [t.assignee_id] : [])} byId={byId} />
                 </td>
                 )}
-                <td>
-                  <PriorityBadge priority={t.priority} />
-                </td>
+                <td>{priorityOf(t) ?? <span className="text-xs text-zinc-300">—</span>}</td>
                 <td>
                   <StatusSelect taskId={t.id} status={t.status} canSignOff={canSignOff} internal={t.internal} />
                 </td>
@@ -233,6 +246,9 @@ export async function TaskTable({
                   <Due date={t.deadline} status={t.status} />
                 </td>
                 {!compact && <td className="text-xs text-zinc-700 tabular-nums">{fmtDate(t.publish_date) || <span className="text-zinc-300">—</span>}</td>}
+                <td className="text-right">
+                  <TaskRowMenu kind="task" id={t.id} title={t.title} canDuplicate={canCreate} />
+                </td>
               </tr>
               );
             })}

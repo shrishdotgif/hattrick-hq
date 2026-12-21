@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getMe, displayName } from "@/lib/auth";
 import { sendEmail, siteUrl, escapeHtml } from "@/lib/email";
 import { fmtDate } from "@/lib/dates";
+import { hasPriority } from "@/lib/constants";
 import { deliverPush, wantEmail } from "@/lib/push";
 import type { Profile } from "@/lib/types";
 
@@ -19,14 +20,14 @@ async function emailAssignees(taskId: string, ids: string[], me: Profile, as: "a
   const supabase = await createClient();
   const [{ data: persons }, { data: task }] = await Promise.all([
     supabase.from("profiles").select("email,full_name").in("id", people),
-    supabase.from("tasks").select("title,priority,deadline,publish_date,category,client:clients(name)").eq("id", taskId).single(),
+    supabase.from("tasks").select("title,status,priority,deadline,publish_date,category,client:clients(name)").eq("id", taskId).single(),
   ]);
   if (!persons?.length || !task) return;
   const clientName = (task.client as unknown as { name: string } | null)?.name;
   const client = clientName ?? "Internal";
   const details = [
     clientName ? `Client: ${clientName}` : `Internal & ops${task.category ? ` · ${task.category}` : ""}`,
-    `Priority: ${task.priority}`,
+    hasPriority(task.status) && `Priority: ${task.priority}`,
     task.deadline && `Deadline: ${fmtDate(task.deadline, "EEE d MMM")}`,
     task.publish_date && `Publish: ${fmtDate(task.publish_date, "EEE d MMM")}`,
   ].filter(Boolean) as string[];
@@ -117,8 +118,9 @@ export async function updateTask(id: string, form: FormData) {
   const data = readTask(form);
   if ("title" in data && !data.title) return { error: "Title is required" };
   const { data: before } = await supabase.from("tasks").select("assignee_ids,reviewer_ids").eq("id", id).single();
-  const { error } = await supabase.from("tasks").update(data).eq("id", id);
+  const { data: rows, error } = await supabase.from("tasks").update(data).eq("id", id).select("id");
   if (error) return { error: error.message };
+  if (!rows?.length) return { error: "This change wasn't saved. You may not have access to this task any more; refresh and try again." };
   const added = (key: "assignee_ids" | "reviewer_ids") =>
     ((data[key] as string[] | undefined) ?? []).filter((x) => !(before?.[key] as string[] | undefined)?.includes(x));
   if ("assignee_ids" in data) await emailAssignees(id, added("assignee_ids"), me);
@@ -129,9 +131,13 @@ export async function updateTask(id: string, form: FormData) {
 }
 
 export async function setTaskField(id: string, field: "status" | "priority", value: string | null) {
+  if (field !== "status" && field !== "priority") return { error: "Can't change that field here" };
+  if (!value) return { error: `Pick a ${field}` };
   const supabase = await createClient();
-  const { error } = await supabase.from("tasks").update({ [field]: value || null }).eq("id", id);
+  const { data, error } = await supabase.from("tasks").update({ [field]: value }).eq("id", id).select("id");
   if (error) return { error: error.message };
+  // A blocked update changes no rows and returns no error, so say so instead of looking saved.
+  if (!data?.length) return { error: "This change wasn't saved. You may not have access to this task any more; refresh and try again." };
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -174,4 +180,61 @@ export async function clientDecideTask(id: string, decision: "approved" | "chang
   await deliverPush();
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/** Columns a duplicate carries over. Status, client visibility, the live link and history start fresh. */
+const COPY_FIELDS = [
+  "client_id", "internal", "category", "title", "description", "priority", "assignee_ids", "reviewer_ids",
+  "deadline", "delivery_date", "publish_date", "shoot_date", "platforms", "content_type", "sizes", "tags",
+  "campaign", "custom", "caption",
+] as const;
+
+/**
+ * Makes a fresh copy of a task: its details, people and dates, plus its links and vault files.
+ * Not copied: comments, deliverables and their reviews, uploaded attachments (each upload has one owner
+ * in storage), the live link, and whether the client can see it. The copy starts as To do.
+ */
+export async function duplicateTask(id: string): Promise<{ ok: true; id: string } | { error: string }> {
+  try {
+    const me = await getMe();
+    if (me.kind !== "team") return { error: "Only the team can duplicate tasks" };
+    if (me.role && !me.role.create_tasks) return { error: "Your role can't create tasks" };
+    const supabase = await createClient();
+    const { data: src, error: readError } = await supabase.from("tasks").select(COPY_FIELDS.join(",")).eq("id", id).single();
+    if (readError || !src) return { error: "This task no longer exists" };
+    const row = src as unknown as Record<string, unknown>;
+    const { data: copy, error } = await supabase
+      .from("tasks")
+      .insert({
+        ...row,
+        title: `${String(row.title ?? "").slice(0, 290)} (copy)`,
+        status: "todo",
+        client_visible: false,
+        created_by: me.id,
+      })
+      .select("id")
+      .single();
+    if (error) return { error: error.message };
+
+    // Links and vault files point at things that already exist, so the copy can share them.
+    const [{ data: links }, { data: vault }, { data: vaultFolders }] = await Promise.all([
+      supabase.from("task_files").select("name,url").eq("task_id", id).eq("kind", "link"),
+      supabase.from("task_vault_links").select("file_id,section").eq("task_id", id),
+      supabase.from("task_vault_folder_links").select("folder_id,section").eq("task_id", id),
+    ]);
+    if (links?.length)
+      await supabase.from("task_files").insert(links.map((l) => ({ ...l, task_id: copy.id, kind: "link", created_by: me.id })));
+    if (vault?.length)
+      await supabase.from("task_vault_links").insert(vault.map((v) => ({ ...v, task_id: copy.id, created_by: me.id })));
+    if (vaultFolders?.length)
+      await supabase.from("task_vault_folder_links").insert(vaultFolders.map((v) => ({ ...v, task_id: copy.id, created_by: me.id })));
+
+    await emailAssignees(copy.id, (row.assignee_ids as string[] | null) ?? [], me);
+    await emailAssignees(copy.id, (row.reviewer_ids as string[] | null) ?? [], me, "reviewer");
+    await deliverPush();
+    revalidatePath("/", "layout");
+    return { ok: true, id: copy.id };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
 }

@@ -6,6 +6,7 @@ import {
 } from "@/app/actions/fields";
 import { FIELD_TYPES, OPTION_KINDS, optionColor } from "@/lib/constants";
 import { ALWAYS_ON, OPTIONAL_BUILTINS } from "@/lib/field-setup";
+import { useWorkflow } from "./workflow-provider";
 import { OptionRow } from "./fields-admin";
 import type { ClientFieldSetup, OptionKind, TaskField, TaskFieldType, TaskOption } from "@/lib/types";
 
@@ -62,6 +63,8 @@ export function ClientFieldsSetup({
   setup: ClientFieldSetup | null;
   canEdit: boolean;
 }) {
+  const wf = useWorkflow();
+  const offEverywhere = new Set(wf.raw.hiddenBuiltins);
   const { pending, error, run } = useRun();
   const [copyFrom, setCopyFrom] = useState("");
   const migrated = !options.some((o) => o.id.startsWith("default-"));
@@ -147,8 +150,12 @@ export function ClientFieldsSetup({
         <div className="card divide-y divide-zinc-100">
           {OPTIONAL_BUILTINS.map((b) => (
             <label key={b.key} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-              <span>{b.label}</span>
-              <Switch on={!hidden.hidden_builtins.has(b.key)} label={`Show ${b.label}`} disabled={disabled} onChange={toggle("hidden_builtins", b.key)} />
+              <span>{wf.label(b.key, b.label)}</span>
+              {offEverywhere.has(b.key) ? (
+                <span className="text-xs text-zinc-400">Off on every board (Task fields)</span>
+              ) : (
+                <Switch on={!hidden.hidden_builtins.has(b.key)} label={`Show ${wf.label(b.key, b.label)}`} disabled={disabled} onChange={toggle("hidden_builtins", b.key)} />
+              )}
             </label>
           ))}
         </div>

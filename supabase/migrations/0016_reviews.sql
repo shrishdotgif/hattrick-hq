@@ -85,10 +85,23 @@ end $$;
 -- Statuses
 -- ---------------------------------------------------------------------------
 
-alter table public.tasks drop constraint if exists tasks_status_check;
-alter table public.tasks add constraint tasks_status_check check (status in
-  ('todo', 'in_progress', 'internal_review', 'internally_approved', 'client_review', 'changes_requested',
-   'approved', 'scheduled', 'published', 'done'));
+-- Client tasks: statuses live in task_statuses (0013_editable_statuses). Add Internally approved
+-- right after Internal review, and call Approved "Client approved" unless it was renamed already.
+do $$
+declare after_sort int;
+begin
+  if not exists (select 1 from public.task_statuses where value = 'internally_approved') then
+    select sort into after_sort from public.task_statuses where value = 'internal_review';
+    after_sort := coalesce(after_sort, 3);
+    update public.task_statuses set sort = sort + 1 where sort > after_sort;
+    -- The list guard marks new rows as custom; this one is built in.
+    alter table public.task_statuses disable trigger task_statuses_guard;
+    insert into public.task_statuses (value, label, color, sort, builtin, hidden)
+      values ('internally_approved', 'Internally approved', 'indigo', after_sort + 1, true, false);
+    alter table public.task_statuses enable trigger task_statuses_guard;
+  end if;
+  update public.task_statuses set label = 'Client approved' where value = 'approved' and label = 'Approved';
+end $$;
 
 alter table public.ops_tasks drop constraint if exists ops_tasks_status_check;
 alter table public.ops_tasks add constraint ops_tasks_status_check check (status in

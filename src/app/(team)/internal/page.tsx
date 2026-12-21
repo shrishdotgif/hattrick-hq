@@ -13,6 +13,11 @@ import { OpsToolbar } from "@/components/ops/ops-toolbar";
 import { OpsQuickAdd } from "@/components/ops/ops-quick-add";
 import { OpsList } from "@/components/ops/ops-list";
 import { OpsBoard } from "@/components/ops/ops-board";
+import { pageMeta } from "@/lib/page-meta";
+
+export async function generateMetadata() {
+  return pageMeta("Internal & ops", "Internal & ops");
+}
 
 /** Internal & ops: the agency's own to-dos (admin, finance, hiring…). Never shown to clients. */
 export default async function InternalPage({ searchParams }: PageProps<"/internal">) {
@@ -79,14 +84,14 @@ export default async function InternalPage({ searchParams }: PageProps<"/interna
         </div>
       ) : (
         <>
-          <OpsQuickAdd categories={categories} meId={me.id} defaults={{ category: f.category }} categoryColors={categoryColors} />
+          <OpsQuickAdd categories={categories} people={people} meId={me.id} defaults={{ category: f.category }} categoryColors={categoryColors} />
           <Suspense>
             <OpsToolbar categories={categories} people={people} />
           </Suspense>
           {tasks.length === 0 ? (
             <div className="card">
               <EmptyState icon={CheckCircle2} title={f.mine ? "Nothing on your plate" : "No tasks here"}>
-                Add one above. Use #Category and !high to file it as you type.
+                Add one above. Use #Category, @name and !high to file it as you type.
               </EmptyState>
             </div>
           ) : view === "board" ? (

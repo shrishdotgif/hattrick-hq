@@ -7,11 +7,12 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { ArrowLeft, Check, ExternalLink, Link2, Plus, Repeat, Trash2, X } from "lucide-react";
 import { deleteOpsTask, updateOpsTask } from "@/app/actions/ops";
 import { cleanLink, isOpsOverdue, OPS_REPEATS, OPS_STATUSES, type OpsLink, type OpsTask } from "@/lib/ops";
-import { PRIORITIES } from "@/lib/constants";
+import { useWorkflow } from "@/components/workflow-provider";
 import { fmtDate, timeAgo } from "@/lib/dates";
 import type { Profile } from "@/lib/types";
 import { Avatar, ClientDot, INTERNAL_COLOR } from "@/components/badges";
 import { PeopleSelect } from "@/components/chip-select";
+import { DuplicateTaskButton } from "@/components/duplicate-task";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role">;
 
@@ -50,6 +51,7 @@ export function OpsDetail({
   /** People whose role can review; only they are offered as reviewers. */
   reviewerPool?: string[];
 }) {
+  const wf = useWorkflow();
   const router = useRouter();
   const [task, setTask] = useSynced(initial);
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -96,6 +98,7 @@ export function OpsDetail({
           {state === "saved" && <span className="text-emerald-600">Saved</span>}
           {state === "error" && <span className="text-rose-600">{error}</span>}
         </span>
+        <DuplicateTaskButton kind="ops" id={task.id} />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -201,7 +204,7 @@ export function OpsDetail({
             <div className="grid grid-cols-2 gap-3">
               <Field label="Priority">
                 <select value={task.priority} onChange={(e) => save({ priority: e.target.value as OpsTask["priority"] })} className="input">
-                  {PRIORITIES.map((p) => (
+                  {wf.prioritiesFor(task.priority).map((p) => (
                     <option key={p.value} value={p.value}>
                       {p.label}
                     </option>

@@ -199,16 +199,44 @@ export async function deleteVaultFolder(id: string) {
 // Linking vault files onto tasks
 // ---------------------------------------------------------------------------
 
-export async function linkVaultFiles(input: { taskId: string; fileIds: string[]; section: "client" | "attachment" | "link" }) {
+export async function linkVaultFiles(input: { taskId: string; fileIds: string[]; folderIds?: string[]; section: "client" | "attachment" | "link" }) {
   const me = await team();
   if (!me) return { error: "Only the team can link files" };
-  if (!input.fileIds.length) return { error: "Pick at least one file" };
+  const folderIds = input.folderIds ?? [];
+  if (!input.fileIds.length && !folderIds.length) return { error: "Pick at least one file or folder" };
   const supabase = await createClient();
-  const { error } = await supabase.from("task_vault_links").upsert(
-    input.fileIds.slice(0, 200).map((file_id) => ({ task_id: input.taskId, file_id, section: input.section, created_by: me.id })),
-    { onConflict: "task_id,file_id", ignoreDuplicates: true },
-  );
-  if (error) return { error: error.code === "42501" ? "You can't link files on this task" : friendly(error) };
+  if (input.fileIds.length) {
+    const { error } = await supabase.from("task_vault_links").upsert(
+      input.fileIds.slice(0, 200).map((file_id) => ({ task_id: input.taskId, file_id, section: input.section, created_by: me.id })),
+      { onConflict: "task_id,file_id", ignoreDuplicates: true },
+    );
+    if (error) return { error: error.code === "42501" ? "You can't link files on this task" : friendly(error) };
+  }
+  // Whole folders are linked live: the task shows what is in them now and anything added later.
+  if (folderIds.length) {
+    const { error } = await supabase.from("task_vault_folder_links").upsert(
+      folderIds.slice(0, 50).map((folder_id) => ({ task_id: input.taskId, folder_id, section: input.section, created_by: me.id })),
+      { onConflict: "task_id,folder_id", ignoreDuplicates: true },
+    );
+    if (error) return { error: error.code === "42501" ? "You can't link folders on this task" : friendlyFolders(error) };
+  }
+  return done();
+}
+
+const friendlyFolders = (e: { code?: string; message: string }) =>
+  e.code === "42P01" || e.code === "PGRST205"
+    ? "Linking whole folders needs a one-time database update: run supabase/migrations/0014_vault_folder_links.sql in the Supabase SQL Editor."
+    : friendly(e);
+
+export async function unlinkVaultFolder(input: { taskId: string; folderId: string }) {
+  const supabase = await createClient();
+  const { error, count } = await supabase
+    .from("task_vault_folder_links")
+    .delete({ count: "exact" })
+    .eq("task_id", input.taskId)
+    .eq("folder_id", input.folderId);
+  if (error) return { error: friendlyFolders(error) };
+  if (!count) return { error: "You can't change this task's files" };
   return done();
 }
 

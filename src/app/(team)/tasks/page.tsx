@@ -11,6 +11,12 @@ import { canReview, canSeeInternal } from "@/lib/permissions";
 import { countMyReviews } from "@/lib/reviews";
 import { TasksSwitcher } from "@/components/tasks-switcher";
 import { fetchMyOpsTasks } from "@/lib/ops-data";
+import { pageMeta } from "@/lib/page-meta";
+
+export async function generateMetadata({ searchParams }: PageProps<"/tasks">) {
+  const { assignee } = await searchParams;
+  return pageMeta(assignee === "me" ? "My tasks" : "All tasks", "Tasks");
+}
 
 export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const f = readFilters(await searchParams);

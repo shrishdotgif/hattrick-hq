@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
-import { PRIORITIES } from "@/lib/constants";
+import { useWorkflow } from "./workflow-provider";
 import type { Client, Profile } from "@/lib/types";
 
 type Person = Pick<Profile, "id" | "full_name" | "email">;
@@ -27,6 +27,7 @@ export function ReviewFilters({
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
+  const wf = useWorkflow();
   const [q, setQ] = useState(sp.get("q") ?? "");
 
   function set(key: string, value: string) {
@@ -90,7 +91,7 @@ export function ReviewFilters({
       <select aria-label="Priority" className={sel("priority")} value={sp.get("priority") ?? ""} onChange={(e) => set("priority", e.target.value)}>
         <option value="">Any priority</option>
         <option value="urgent,high">Urgent + High</option>
-        {PRIORITIES.map((p) => (
+        {wf.prioritiesFor().map((p) => (
           <option key={p.value} value={p.value}>
             {p.label}
           </option>

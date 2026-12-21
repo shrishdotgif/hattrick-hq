@@ -3,7 +3,8 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
-import { DEADLINE_FILTERS, PRIORITIES, ALL_STATUSES, mergeJobRoles } from "@/lib/constants";
+import { DEADLINE_FILTERS, mergeJobRoles } from "@/lib/constants";
+import { useWorkflow } from "./workflow-provider";
 import type { Client, Profile } from "@/lib/types";
 
 export function TaskFilters({
@@ -34,6 +35,7 @@ export function TaskFilters({
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
+  const wf = useWorkflow();
   const [q, setQ] = useState(sp.get("q") ?? "");
 
   function set(key: string, value: string) {
@@ -133,7 +135,7 @@ export function TaskFilters({
       <select className={sel("priority")} value={sp.get("priority") ?? ""} onChange={(e) => set("priority", e.target.value)}>
         <option value="">Any priority</option>
         <option value="urgent,high">Urgent + High</option>
-        {PRIORITIES.map((p) => (
+        {wf.prioritiesFor(sp.get("priority") ?? undefined).map((p) => (
           <option key={p.value} value={p.value}>
             {p.label}
           </option>
@@ -142,7 +144,7 @@ export function TaskFilters({
       <select className={sel("status")} value={sp.get("status") ?? ""} onChange={(e) => set("status", e.target.value)}>
         <option value="">Open (not published or done)</option>
         <option value="all">All statuses</option>
-        {ALL_STATUSES.map((s) => (
+        {wf.allStatuses.filter((s) => !s.hidden || s.value === sp.get("status")).map((s) => (
           <option key={s.value} value={s.value}>
             {s.label}
           </option>

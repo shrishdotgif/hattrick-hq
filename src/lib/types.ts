@@ -211,6 +211,15 @@ export type VaultFile = {
 /** A vault file linked onto a task, and which files section it shows in. */
 export type LinkedVaultFile = VaultFile & { section: "client" | "attachment" | "link" };
 
+/** A whole vault folder linked onto a task. Live: it holds what is in the folder (and its sub-folders) right now. */
+export type LinkedVaultFolder = VaultFolder & {
+  section: "client" | "attachment" | "link";
+  /** Every folder below it, at any depth. */
+  subfolders: VaultFolder[];
+  /** Every file and link inside it, at any depth. */
+  files: VaultFile[];
+};
+
 /** A saved login. The password never leaves the server unless someone clicks Reveal or Copy. */
 export type ClientLogin = {
   id: string;

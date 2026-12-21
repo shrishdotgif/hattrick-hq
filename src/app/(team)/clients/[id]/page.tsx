@@ -7,6 +7,7 @@ import { requireTeam, getTeam, getUserId, getJobRoles, getMyClients } from "@/li
 import { createClient } from "@/lib/supabase/server";
 import { fetchTasks, fetchTasksInRange, readFilters } from "@/lib/queries";
 import { getFieldConfig } from "@/lib/fields";
+import { getWorkflow } from "@/lib/workflow-data";
 import { resolveSetup } from "@/lib/field-setup";
 import { ClientFieldsSetup } from "@/components/client-fields-setup";
 import { columnFor, monthRange } from "@/lib/calendar";
@@ -20,6 +21,16 @@ import { ClientVault } from "@/components/client-vault";
 import { ClientLogins } from "@/components/client-logins";
 import { vaultKeyConfigured } from "@/lib/vault-crypto";
 import type { Client, ClientLogin, Profile, VaultFile, VaultFolder } from "@/lib/types";
+import { pageMeta, clientName } from "@/lib/page-meta";
+
+const CLIENT_VIEWS: Record<string, string> = { list: "Tasks", fields: "Fields", files: "Files", logins: "Logins" };
+
+export async function generateMetadata({ params, searchParams }: PageProps<"/clients/[id]">) {
+  const [{ id }, { view }] = await Promise.all([params, searchParams]);
+  const name = await clientName(id);
+  const section = typeof view === "string" ? CLIENT_VIEWS[view] : undefined;
+  return pageMeta(name && section ? `${section} · ${name}` : name, "Client");
+}
 
 export default async function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
   const { id } = await params;
@@ -51,7 +62,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     getMyClients(),
   ]);
   // Filters list only what this client uses.
-  const setup = resolveSetup(id, options, fields, setups);
+  const setup = resolveSetup(id, options, fields, setups, (await getWorkflow()).hiddenBuiltins);
   const labels = (kind: "platform" | "tag" | "campaign") => setup.options(kind).map((o) => o.label);
   const platforms = setup.shows("platforms") ? labels("platform") : [];
   const tags = setup.shows("tags") ? labels("tag") : [];

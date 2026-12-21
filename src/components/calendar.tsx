@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import {
   addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, isToday, parseISO, startOfMonth, startOfWeek,
 } from "date-fns";
-import { CalendarDays, ChevronLeft, ChevronRight, GripVertical, Lock } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Eye, EyeOff, GripVertical, Lock } from "lucide-react";
 import { moveTaskDate } from "@/app/actions/tasks";
 import { updateOpsTask } from "@/app/actions/ops";
-import { statusMeta } from "@/lib/constants";
+import { useWorkflow } from "./workflow-provider";
 import { DATE_FIELDS } from "@/lib/calendar";
 import { EmptyState } from "./empty-state";
 import { ClientMark } from "./badges";
@@ -28,6 +28,20 @@ export type CalTask = {
   category?: string | null;
 };
 
+/** Finished work: drawn faded and struck through, and left off when "Hide done" is on. */
+const DONE_STATUSES = new Set(["done", "published"]);
+export const isDoneTask = (t: Pick<CalTask, "status">) => DONE_STATUSES.has(t.status);
+const HIDE_DONE_KEY = "calendar:hide-done";
+const hideDoneListeners = new Set<() => void>();
+function subscribeHideDone(listener: () => void) {
+  hideDoneListeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    hideDoneListeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
 export function Calendar({
   tasks,
   month,
@@ -45,6 +59,7 @@ export function Calendar({
   showClient?: boolean;
   fields?: string[];
 }) {
+  const { statusMeta } = useWorkflow();
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -52,6 +67,12 @@ export function Calendar({
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [optimistic, setOptimistic] = useState<Record<string, string>>({});
+  const hideDone = useSyncExternalStore(subscribeHideDone, () => localStorage.getItem(HIDE_DONE_KEY) === "1", () => false);
+  function toggleHideDone() {
+    localStorage.setItem(HIDE_DONE_KEY, hideDone ? "0" : "1");
+    hideDoneListeners.forEach((l) => l());
+  }
+  const doneCount = tasks.filter(isDoneTask).length;
 
   const base = parseISO(`${month}-01`);
   const days = eachDayOfInterval({
@@ -68,6 +89,7 @@ export function Calendar({
 
   const byDay = new Map<string, CalTask[]>();
   for (const t of tasks) {
+    if (hideDone && isDoneTask(t)) continue;
     const d = optimistic[t.id] ?? t.date;
     byDay.set(d, [...(byDay.get(d) ?? []), t]);
   }
@@ -90,8 +112,19 @@ export function Calendar({
           </button>
         </div>
         <div className="ml-1 text-lg font-semibold tracking-tight">{format(base, "MMMM yyyy")}</div>
+        <button
+          onClick={toggleHideDone}
+          aria-pressed={hideDone}
+          className={`ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium shadow-xs transition ${
+            hideDone ? "border-zinc-800 bg-zinc-800 text-white hover:bg-zinc-700" : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
+          }`}
+          title={hideDone ? "Show done and published tasks" : "Hide done and published tasks"}
+        >
+          {hideDone ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          {hideDone ? `Done hidden${doneCount ? ` (${doneCount})` : ""}` : "Hide done"}
+        </button>
         {fields.length > 1 && (
-          <div className="seg w-full sm:ml-auto sm:w-auto">
+          <div className="seg w-full sm:w-auto">
             {DATE_FIELDS.filter((f) => fields.includes(f.value)).map((f) => (
               <button key={f.value} onClick={() => go({ date: f.value })} data-active={field === f.value} className="seg-item flex-1 sm:flex-none">
                 {f.label}
@@ -106,7 +139,7 @@ export function Calendar({
         {agenda.length === 0 ? (
           <div className="card">
             <EmptyState icon={CalendarDays} title="Nothing this month" compact>
-              No tasks have a date in {format(base, "MMMM")}.
+              {hideDone && doneCount ? `Only done tasks have a date in ${format(base, "MMMM")}.` : `No tasks have a date in ${format(base, "MMMM")}.`}
             </EmptyState>
           </div>
         ) : (
@@ -120,19 +153,25 @@ export function Calendar({
                     <div className="text-lg font-semibold leading-tight tabular-nums">{format(day, "d")}</div>
                   </div>
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    {(byDay.get(key) ?? []).map((t) => (
+                    {(byDay.get(key) ?? []).map((t) => {
+                      const done = isDoneTask(t);
+                      return (
                       <Link
                         key={t.id}
                         href={`${t.internal ? "/internal/" : linkBase}${t.id}`}
-                        className="flex items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-white px-3 py-2 shadow-xs"
-                        style={{ borderLeft: `3px ${t.internal ? "dashed" : "solid"} ${t.internal ? "#7c3aed" : t.client?.color ?? "#a1a1aa"}` }}
+                        className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 ${done ? "border-zinc-200/60 bg-zinc-50 opacity-60" : "border-zinc-200/80 bg-white shadow-xs"}`}
+                        style={{ borderLeft: `3px ${t.internal ? "dashed" : "solid"} ${done ? "#d4d4d8" : t.internal ? "#7c3aed" : t.client?.color ?? "#a1a1aa"}` }}
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 truncate text-sm font-medium">
-                            {t.internal && <Lock className="h-3 w-3 shrink-0 text-violet-600" aria-label="Internal" />}
-                            <span className="truncate">{t.title}</span>
+                          <div className={`flex items-center gap-1.5 truncate text-sm font-medium ${done ? "text-zinc-500" : ""}`}>
+                            {done ? (
+                              <Check className="h-3 w-3 shrink-0 text-zinc-400" aria-label="Done" />
+                            ) : (
+                              t.internal && <Lock className="h-3 w-3 shrink-0 text-violet-600" aria-label="Internal" />
+                            )}
+                            <span className={`truncate ${done ? "line-through decoration-zinc-400" : ""}`}>{t.title}</span>
                           </div>
-                          <div className={`truncate text-xs ${t.internal ? "text-violet-700" : "text-zinc-500"}`}>
+                          <div className={`truncate text-xs ${done ? "text-zinc-400" : t.internal ? "text-violet-700" : "text-zinc-500"}`}>
                             {t.internal
                               ? `Internal${t.category ? ` · ${t.category}` : ""} · due`
                               : [showClient && t.client ? t.client.name : null, t.content_type, t.platforms.join(" + ")].filter(Boolean).join(" · ")}
@@ -140,7 +179,8 @@ export function Calendar({
                         </div>
                         <span className={`chip-dot !h-2 !w-2 ${statusMeta(t.status).dot}`} title={statusMeta(t.status).label} />
                       </Link>
-                    ))}
+                      );
+                    })}
                   </div>
                 </li>
               );
@@ -205,7 +245,9 @@ export function Calendar({
                   {format(day, "d")}
                 </div>
                 <div className="space-y-1">
-                  {items.map((t) => (
+                  {items.map((t) => {
+                    const done = isDoneTask(t);
+                    return (
                     <Link
                       key={t.id}
                       href={`${t.internal ? "/internal/" : linkBase}${t.id}`}
@@ -214,17 +256,23 @@ export function Calendar({
                       onDragEnd={() => setDragId(null)}
                       title={`${t.internal ? `Internal${t.category ? ` · ${t.category}` : ""} · due` : t.client?.name ?? ""} · ${t.title} · ${statusMeta(t.status).label}`}
                       className={`block rounded-md px-2 py-1 text-[11px] leading-tight transition hover:brightness-95 hover:shadow-xs ${
-                        t.internal
+                        done
+                          ? "bg-zinc-100 opacity-60 ring-1 ring-inset ring-zinc-200 hover:opacity-90"
+                          : t.internal
                           ? "border border-dashed border-violet-300 bg-[repeating-linear-gradient(45deg,#f5f3ff,#f5f3ff_5px,#ede9fe_5px,#ede9fe_10px)] hover:border-violet-500"
                           : "ring-1 ring-inset ring-black/5"
                       } ${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${dragId === t.id ? "opacity-40" : ""}`}
-                      style={t.internal ? undefined : { background: `${t.client?.color ?? "#a1a1aa"}14`, boxShadow: `inset 3px 0 0 ${t.client?.color ?? "#a1a1aa"}` }}
+                      style={done || t.internal ? undefined : { background: `${t.client?.color ?? "#a1a1aa"}14`, boxShadow: `inset 3px 0 0 ${t.client?.color ?? "#a1a1aa"}` }}
                     >
-                      <div className="flex items-center gap-1 truncate font-semibold text-zinc-900">
-                        {t.internal && <Lock className="h-2.5 w-2.5 shrink-0 text-violet-600" aria-label="Internal" />}
-                        <span className="truncate">{t.title}</span>
+                      <div className={`flex items-center gap-1 truncate font-semibold ${done ? "text-zinc-500" : "text-zinc-900"}`}>
+                        {done ? (
+                          <Check className="h-2.5 w-2.5 shrink-0 text-zinc-400" aria-label="Done" />
+                        ) : (
+                          t.internal && <Lock className="h-2.5 w-2.5 shrink-0 text-violet-600" aria-label="Internal" />
+                        )}
+                        <span className={`truncate ${done ? "line-through decoration-zinc-400" : ""}`}>{t.title}</span>
                       </div>
-                      <div className={`mt-0.5 flex items-center gap-1 truncate ${t.internal ? "text-violet-700" : "text-zinc-500"}`}>
+                      <div className={`mt-0.5 flex items-center gap-1 truncate ${done ? "text-zinc-400" : t.internal ? "text-violet-700" : "text-zinc-500"}`}>
                         <span className={`chip-dot ${statusMeta(t.status).dot}`} />
                         {showClient && !t.internal && t.client?.logo_key && <ClientMark client={t.client} size={12} />}
                         <span className="truncate">
@@ -236,7 +284,8 @@ export function Calendar({
                         </span>
                       </div>
                     </Link>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             );

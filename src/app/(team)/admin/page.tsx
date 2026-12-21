@@ -2,12 +2,18 @@ import { getRoles, requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getTaskFields, getTaskOptions } from "@/lib/fields";
 import { AdminPanel } from "@/components/admin-panel";
+import { getBranding } from "@/lib/branding";
 import type { Client, Profile } from "@/lib/types";
+import { pageMeta } from "@/lib/page-meta";
+
+export async function generateMetadata() {
+  return pageMeta("Team & clients", "Team & clients");
+}
 
 export default async function AdminPage() {
   const me = await requireAdmin();
   const supabase = await createClient();
-  const [{ data: clients }, { data: people }, { data: members }, { data: invites }, roles, options, fields] = await Promise.all([
+  const [{ data: clients }, { data: people }, { data: members }, { data: invites }, roles, options, fields, branding] = await Promise.all([
     supabase.from("clients").select("*").order("name"),
     supabase.from("profiles").select("*").order("kind", { ascending: false }).order("full_name"),
     supabase.from("client_members").select("client_id,user_id"),
@@ -15,6 +21,7 @@ export default async function AdminPage() {
     getRoles(),
     getTaskOptions(),
     getTaskFields(),
+    getBranding(),
   ]);
   return (
     <div className="space-y-6">
@@ -33,6 +40,7 @@ export default async function AdminPage() {
         roles={roles}
         options={options}
         fields={fields}
+        branding={branding}
       />
     </div>
   );
