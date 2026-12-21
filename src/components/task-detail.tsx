@@ -15,6 +15,7 @@ import { timeAgo } from "@/lib/dates";
 import { canDeleteTask } from "@/lib/permissions";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { DuplicateTaskButton } from "@/components/duplicate-task";
+import { SendToClientToggle } from "@/components/send-to-client";
 import { ChevronRight, Eye, History, Images, MessageSquare, SlidersHorizontal } from "lucide-react";
 
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
@@ -70,10 +71,10 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
         <div className="flex flex-wrap items-center gap-2 px-1">
           <StatusSelect taskId={task.id} status={task.status} canSignOff={me.role ? me.role.approve_status : true} internal={task.internal} />
           {me.role?.edit_tasks ? <PrioritySelect taskId={task.id} priority={task.priority} /> : <PriorityBadge priority={task.priority} />}
-          {task.client_visible && (
-            <span className="chip bg-amber-50 text-amber-800 ring-amber-600/25">
-              <Eye className="h-3 w-3" /> Visible to client
-            </span>
+          {!task.internal && (
+            <div className="w-full sm:ml-auto sm:w-auto">
+              <SendToClientToggle taskId={task.id} visible={task.client_visible} canSend={me.role ? me.role.send_to_client : true} />
+            </div>
           )}
         </div>
       </div>
@@ -132,23 +133,22 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
           </section>
         </div>
         <aside className="card h-fit lg:sticky lg:top-6">
-          <div className="card-header">
-            <h2 className="card-title">
-              <SlidersHorizontal /> Details
-            </h2>
-          </div>
-          <div className="p-5">
-            <TaskForm
-              task={task}
-              clients={clients}
-              team={team}
-              canDelete={canDelete}
-              options={options}
-              fields={fields}
-              setups={setups}
-              perms={me.role}
-            />
-          </div>
+          {/* The form draws the card's header itself, so its Saving / Saved note sits beside "Details". */}
+          <TaskForm
+            task={task}
+            clients={clients}
+            team={team}
+            canDelete={canDelete}
+            options={options}
+            fields={fields}
+            setups={setups}
+            perms={me.role}
+            heading={
+              <h2 className="card-title">
+                <SlidersHorizontal /> Details
+              </h2>
+            }
+          />
         </aside>
       </div>
     </div>
