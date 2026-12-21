@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getMe, displayName } from "@/lib/auth";
 import { sendEmail, siteUrl, escapeHtml } from "@/lib/email";
 import { fmtDate } from "@/lib/dates";
+import { hasPriority } from "@/lib/constants";
 import { deliverPush, wantEmail } from "@/lib/push";
 import type { Profile } from "@/lib/types";
 
@@ -19,14 +20,14 @@ async function emailAssignees(taskId: string, ids: string[], me: Profile, as: "a
   const supabase = await createClient();
   const [{ data: persons }, { data: task }] = await Promise.all([
     supabase.from("profiles").select("email,full_name").in("id", people),
-    supabase.from("tasks").select("title,priority,deadline,publish_date,category,client:clients(name)").eq("id", taskId).single(),
+    supabase.from("tasks").select("title,status,priority,deadline,publish_date,category,client:clients(name)").eq("id", taskId).single(),
   ]);
   if (!persons?.length || !task) return;
   const clientName = (task.client as unknown as { name: string } | null)?.name;
   const client = clientName ?? "Internal";
   const details = [
     clientName ? `Client: ${clientName}` : `Internal & ops${task.category ? ` · ${task.category}` : ""}`,
-    `Priority: ${task.priority}`,
+    hasPriority(task.status) && `Priority: ${task.priority}`,
     task.deadline && `Deadline: ${fmtDate(task.deadline, "EEE d MMM")}`,
     task.publish_date && `Publish: ${fmtDate(task.publish_date, "EEE d MMM")}`,
   ].filter(Boolean) as string[];

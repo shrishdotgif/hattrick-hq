@@ -3,6 +3,7 @@ import { ListTodo } from "lucide-react";
 import type { TaskRow } from "@/lib/queries";
 import type { Profile } from "@/lib/types";
 import { fmtDate, isOverdue } from "@/lib/dates";
+import { hasPriority } from "@/lib/constants";
 import { Avatar, InternalTag, PriorityBadge, TaskOwnerTag } from "./badges";
 import { CategoryChip, OpsStatusChip } from "./ops/ops-bits";
 import { getTaskOptions } from "@/lib/fields";
@@ -69,7 +70,9 @@ export async function TaskTable({
   const byId = new Map(team.map((p) => [p.id, p]));
   const canSignOff = me.role ? me.role.approve_status : true;
   const canEdit = me.role ? me.role.edit_tasks : true;
-  const priorityOf = (t: TaskRow) => (canEdit ? <PrioritySelect taskId={t.id} priority={t.priority} /> : <PriorityBadge priority={t.priority} />);
+  // Finished posts (Approved, Scheduled, Published) have no priority to show.
+  const priorityOf = (t: TaskRow) =>
+    !hasPriority(t.status) ? null : canEdit ? <PrioritySelect taskId={t.id} priority={t.priority} /> : <PriorityBadge priority={t.priority} />;
   const canCreate = me.role ? me.role.create_tasks : true;
   let entries: Entry[] = [...tasks.map((t) => ({ kind: "task" as const, t })), ...ops.map((o) => ({ kind: "ops" as const, o }))];
   if (ops.length && mergeByDue) {
@@ -146,10 +149,11 @@ export async function TaskTable({
               <StatusSelect taskId={t.id} status={t.status} canSignOff={canSignOff} internal={t.internal} />
               {priorityOf(t)}
               {showClient && <TaskOwnerTag task={t} />}
-              <span className="ml-auto">
+              {/* Due date and menu wrap together, so the menu never sits on a line of its own. */}
+              <span className="ml-auto flex items-center gap-2">
                 <Due date={t.deadline} status={t.status} label="Due" />
+                <TaskRowMenu kind="task" id={t.id} title={t.title} canDuplicate={canCreate} />
               </span>
-              <TaskRowMenu kind="task" id={t.id} title={t.title} canDuplicate={canCreate} />
             </div>
           </li>
           );
@@ -234,7 +238,7 @@ export async function TaskTable({
                   <Assignees ids={t.assignee_ids ?? (t.assignee_id ? [t.assignee_id] : [])} byId={byId} />
                 </td>
                 )}
-                <td>{priorityOf(t)}</td>
+                <td>{priorityOf(t) ?? <span className="text-xs text-zinc-300">—</span>}</td>
                 <td>
                   <StatusSelect taskId={t.id} status={t.status} canSignOff={canSignOff} internal={t.internal} />
                 </td>
