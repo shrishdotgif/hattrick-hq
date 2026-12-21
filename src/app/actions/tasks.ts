@@ -117,8 +117,9 @@ export async function updateTask(id: string, form: FormData) {
   const data = readTask(form);
   if ("title" in data && !data.title) return { error: "Title is required" };
   const { data: before } = await supabase.from("tasks").select("assignee_ids,reviewer_ids").eq("id", id).single();
-  const { error } = await supabase.from("tasks").update(data).eq("id", id);
+  const { data: rows, error } = await supabase.from("tasks").update(data).eq("id", id).select("id");
   if (error) return { error: error.message };
+  if (!rows?.length) return { error: "This change wasn't saved. You may not have access to this task any more; refresh and try again." };
   const added = (key: "assignee_ids" | "reviewer_ids") =>
     ((data[key] as string[] | undefined) ?? []).filter((x) => !(before?.[key] as string[] | undefined)?.includes(x));
   if ("assignee_ids" in data) await emailAssignees(id, added("assignee_ids"), me);
@@ -129,9 +130,13 @@ export async function updateTask(id: string, form: FormData) {
 }
 
 export async function setTaskField(id: string, field: "status" | "priority", value: string | null) {
+  if (field !== "status" && field !== "priority") return { error: "Can't change that field here" };
+  if (!value) return { error: `Pick a ${field}` };
   const supabase = await createClient();
-  const { error } = await supabase.from("tasks").update({ [field]: value || null }).eq("id", id);
+  const { data, error } = await supabase.from("tasks").update({ [field]: value }).eq("id", id).select("id");
   if (error) return { error: error.message };
+  // A blocked update changes no rows and returns no error, so say so instead of looking saved.
+  if (!data?.length) return { error: "This change wasn't saved. You may not have access to this task any more; refresh and try again." };
   revalidatePath("/", "layout");
   return { ok: true };
 }

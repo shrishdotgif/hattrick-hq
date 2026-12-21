@@ -6,6 +6,7 @@ import {
 } from "@/app/actions/fields";
 import { FIELD_TYPES, OPTION_COLORS, OPTION_KINDS, optionColor } from "@/lib/constants";
 import type { OptionKind, TaskField, TaskFieldType, TaskOption } from "@/lib/types";
+import { WorkflowAdmin } from "./workflow-admin";
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -62,7 +63,7 @@ export function FieldsAdmin({ options, fields, clients = [] }: { options: TaskOp
             </option>
           ))}
         </select>
-        <p className="min-w-0 flex-1 text-sm text-zinc-500">
+        <p className="min-w-60 flex-1 text-sm text-zinc-500">
           {client ? (
             <>
               Options and fields only {client.name} has. To turn workspace fields or options on or off for {client.name}, use its{" "}
@@ -73,6 +74,7 @@ export function FieldsAdmin({ options, fields, clients = [] }: { options: TaskOp
           )}
         </p>
       </div>
+      {!client && <WorkflowAdmin />}
       <section className="space-y-2" key={`lists-${board}`}>
         <h2 className="section-title">Pick-lists{client ? ` · ${client.name} only` : ""}</h2>
         <p className="text-sm text-zinc-500">

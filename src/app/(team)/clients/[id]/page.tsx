@@ -7,6 +7,7 @@ import { requireTeam, getTeam, getUserId, getJobRoles, getMyClients } from "@/li
 import { createClient } from "@/lib/supabase/server";
 import { fetchTasks, fetchTasksInRange, readFilters } from "@/lib/queries";
 import { getFieldConfig } from "@/lib/fields";
+import { getWorkflow } from "@/lib/workflow-data";
 import { resolveSetup } from "@/lib/field-setup";
 import { ClientFieldsSetup } from "@/components/client-fields-setup";
 import { columnFor, monthRange } from "@/lib/calendar";
@@ -51,7 +52,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     getMyClients(),
   ]);
   // Filters list only what this client uses.
-  const setup = resolveSetup(id, options, fields, setups);
+  const setup = resolveSetup(id, options, fields, setups, (await getWorkflow()).hiddenBuiltins);
   const labels = (kind: "platform" | "tag" | "campaign") => setup.options(kind).map((o) => o.label);
   const platforms = setup.shows("platforms") ? labels("platform") : [];
   const tags = setup.shows("tags") ? labels("tag") : [];

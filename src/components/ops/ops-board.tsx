@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { MessageSquare } from "lucide-react";
 import { updateOpsTask } from "@/app/actions/ops";
 import { OPS_STATUSES, peopleOf, type OpsStatus, type OpsTask } from "@/lib/ops";
-import { priorityMeta } from "@/lib/constants";
+import { useWorkflow } from "@/components/workflow-provider";
 import type { Profile } from "@/lib/types";
 import { PriorityBars } from "@/components/badges";
 import { TaskRowMenu } from "@/components/duplicate-task";
@@ -17,6 +17,7 @@ type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url">;
 
 /** Kanban by status. Drag a card to another column, or use the menu on touch screens. */
 export function OpsBoard({ tasks, people, categoryColors }: { tasks: Row[]; people: Person[]; categoryColors?: CategoryColors }) {
+  const wf = useWorkflow();
   const router = useRouter();
   const [, start] = useTransition();
   const [moved, setMoved] = useState<Record<string, OpsStatus>>({});
@@ -72,7 +73,7 @@ export function OpsBoard({ tasks, people, categoryColors }: { tasks: Row[]; peop
               </div>
               <div className="flex flex-1 flex-col gap-2">
                 {rows.map((t) => {
-                  const pm = priorityMeta(t.priority);
+                  const pm = wf.priorityMeta(t.priority);
                   return (
                     <div
                       key={t.id}
@@ -95,8 +96,8 @@ export function OpsBoard({ tasks, people, categoryColors }: { tasks: Row[]; peop
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
                         {t.category && <CategoryChip label={t.category} colors={categoryColors} />}
-                        {(t.priority === "urgent" || t.priority === "high") && (
-                          <span className={t.priority === "urgent" ? "text-rose-600" : "text-orange-500"} title={`${pm.label} priority`}>
+                        {pm.bars >= 3 && (
+                          <span className={pm.bars >= 4 ? "text-rose-600" : "text-orange-500"} title={`${pm.label} priority`}>
                             <PriorityBars bars={pm.bars} />
                           </span>
                         )}

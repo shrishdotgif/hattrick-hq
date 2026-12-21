@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { Check, ChevronRight, MessageSquare } from "lucide-react";
 import { updateOpsTask } from "@/app/actions/ops";
 import { groupOf, GROUP_LABEL, OPS_GROUPS, peopleOf, type OpsGroup, type OpsTask } from "@/lib/ops";
-import { priorityMeta } from "@/lib/constants";
+import { useWorkflow } from "@/components/workflow-provider";
 import type { Profile } from "@/lib/types";
 import { PriorityBars } from "@/components/badges";
 import { TaskRowMenu } from "@/components/duplicate-task";
@@ -18,6 +18,7 @@ type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url">;
 const GROUP_TONE: Partial<Record<OpsGroup, string>> = { overdue: "text-rose-600", today: "text-amber-700" };
 
 export function OpsList({ tasks, people, openDone = false, categoryColors }: { tasks: Row[]; people: Person[]; openDone?: boolean; categoryColors?: CategoryColors }) {
+  const wf = useWorkflow();
   const router = useRouter();
   const [, start] = useTransition();
   const [flip, setFlip] = useState<Record<string, OpsTask["status"]>>({});
@@ -65,7 +66,7 @@ export function OpsList({ tasks, people, openDone = false, categoryColors }: { t
                 {rows.map((t) => {
                   const st = statusOf(t);
                   const isDone = st === "done";
-                  const pm = priorityMeta(t.priority);
+                  const pm = wf.priorityMeta(t.priority);
                   return (
                     <li key={t.id} className="group flex items-center gap-3 px-3 py-2.5 transition hover:bg-zinc-50/80 sm:px-4">
                       <button
@@ -90,8 +91,8 @@ export function OpsList({ tasks, people, openDone = false, categoryColors }: { t
                           )}
                         </span>
                       </Link>
-                      {(t.priority === "urgent" || t.priority === "high") && (
-                        <span className={`hidden rounded px-1 py-0.5 sm:inline-flex ${t.priority === "urgent" ? "text-rose-600" : "text-orange-500"}`} title={`${pm.label} priority`}>
+                      {pm.bars >= 3 && (
+                        <span className={`hidden rounded px-1 py-0.5 sm:inline-flex ${pm.bars >= 4 ? "text-rose-600" : "text-orange-500"}`} title={`${pm.label} priority`}>
                           <PriorityBars bars={pm.bars} />
                         </span>
                       )}
