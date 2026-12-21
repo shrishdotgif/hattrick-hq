@@ -8,6 +8,7 @@ import { CategoryChip, OpsStatusChip } from "./ops/ops-bits";
 import { getTaskOptions } from "@/lib/fields";
 import type { MyOpsTask } from "@/lib/ops-data";
 import { StatusSelect } from "./status-select";
+import { TaskRowMenu } from "./duplicate-task";
 import { EmptyState } from "./empty-state";
 import { getMe, getTeam } from "@/lib/auth";
 
@@ -66,6 +67,7 @@ export async function TaskTable({
   const categoryColors = Object.fromEntries(options.filter((o) => o.kind === "category").map((o) => [o.label, o.color]));
   const byId = new Map(team.map((p) => [p.id, p]));
   const canSignOff = me.role ? me.role.approve_status : true;
+  const canCreate = me.role ? me.role.create_tasks : true;
   let entries: Entry[] = [...tasks.map((t) => ({ kind: "task" as const, t })), ...ops.map((o) => ({ kind: "ops" as const, o }))];
   if (ops.length && mergeByDue) {
     entries = entries
@@ -120,6 +122,7 @@ export async function TaskTable({
                   <span className="ml-auto">
                     <Due date={o.due_date} status={o.status} label="Due" />
                   </span>
+                  <TaskRowMenu kind="ops" id={o.id} title={o.title} />
                 </div>
               </li>
             );
@@ -143,6 +146,7 @@ export async function TaskTable({
               <span className="ml-auto">
                 <Due date={t.deadline} status={t.status} label="Due" />
               </span>
+              <TaskRowMenu kind="task" id={t.id} title={t.title} canDuplicate={canCreate} />
             </div>
           </li>
           );
@@ -161,6 +165,7 @@ export async function TaskTable({
               <th>Status</th>
               <th>Deadline</th>
               {!compact && <th>Publish</th>}
+              <th className="w-10"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -201,6 +206,9 @@ export async function TaskTable({
                       <Due date={o.due_date} status={o.status} />
                     </td>
                     {!compact && <td className="text-xs text-zinc-300">—</td>}
+                    <td className="text-right">
+                      <TaskRowMenu kind="ops" id={o.id} title={o.title} />
+                    </td>
                   </tr>
                 );
               }
@@ -233,6 +241,9 @@ export async function TaskTable({
                   <Due date={t.deadline} status={t.status} />
                 </td>
                 {!compact && <td className="text-xs text-zinc-700 tabular-nums">{fmtDate(t.publish_date) || <span className="text-zinc-300">—</span>}</td>}
+                <td className="text-right">
+                  <TaskRowMenu kind="task" id={t.id} title={t.title} canDuplicate={canCreate} />
+                </td>
               </tr>
               );
             })}

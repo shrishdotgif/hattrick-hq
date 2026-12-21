@@ -13,6 +13,7 @@ import { InternalTag, ClientTag, PriorityBadge, StatusBadge } from "@/components
 import { timeAgo } from "@/lib/dates";
 import { canDeleteTask } from "@/lib/permissions";
 import { CopyLinkButton } from "@/components/copy-link-button";
+import { DuplicateTaskButton } from "@/components/duplicate-task";
 import { ChevronRight, Eye, History, Images, MessageSquare, SlidersHorizontal } from "lucide-react";
 
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
@@ -45,6 +46,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
           <span className="text-xs font-medium text-zinc-500">Task</span>
           <div className="ml-auto flex flex-wrap items-center gap-0.5">
             {fullPage && <CopyLinkButton path={`/tasks/${task.id}`} />}
+            {!!me.role?.create_tasks && <DuplicateTaskButton kind="task" id={task.id} />}
             {!task.internal && (
               <a
                 href={`/client-view/${task.client_id}/posts/${task.id}`}
