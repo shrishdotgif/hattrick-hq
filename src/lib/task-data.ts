@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { TASK_SELECT, type TaskRow } from "@/lib/queries";
-import type { Asset, AssetVersion, Comment, LinkedVaultFile, Profile, TaskFile } from "@/lib/types";
+import type { Asset, AssetVersion, Comment, LinkedVaultFile, LinkedVaultFolder, Profile, TaskFile, VaultFile, VaultFolder } from "@/lib/types";
 
 /** Comments with their emoji reactions. */
 const COMMENT_SELECT = "*, reactions:comment_reactions(user_id,emoji)";
@@ -12,7 +12,7 @@ export type AssetWithLatest = Asset & { latest: AssetVersion | null; versions: n
 export async function loadTask(id: string) {
   const supabase = await createClient();
   // One round of requests: the client's people come embedded with the task.
-  const [{ data: task }, { data: comments }, { data: assets }, { data: captions }, { data: files }, { data: vaultLinks }] = await Promise.all([
+  const [{ data: task }, { data: comments }, { data: assets }, { data: captions }, { data: files }, { data: vaultLinks }, { data: folderLinks }] = await Promise.all([
     supabase
       .from("tasks")
       .select(`${TASK_SELECT}, team_client:clients(client_members(profile:profiles(id,full_name,email,avatar_url,kind,job_role,app_role)))`)
@@ -25,6 +25,8 @@ export async function loadTask(id: string) {
     supabase.from("task_files").select("*").eq("task_id", id).order("created_at"),
     // Client vault files linked onto the task (team only; empty before the vault migration).
     supabase.from("task_vault_links").select("section, file:client_files(*)").eq("task_id", id).order("created_at"),
+    // Whole vault folders linked onto the task (team only; empty before migration 0013).
+    supabase.from("task_vault_folder_links").select("folder_id, section").eq("task_id", id).order("created_at"),
   ]);
   if (!task) return null;
   const { team_client, ...taskRow } = task as unknown as TaskRow & {
@@ -55,6 +57,7 @@ export async function loadTask(id: string) {
   }
 
   const clientPeople = members.map((m) => m.profile).filter((p): p is Profile => !!p);
+  const vaultFolders = folderLinks?.length && t.client_id ? await loadLinkedFolders(t.client_id, folderLinks) : [];
   return {
     task: t,
     comments: allComments.filter((c) => !c.asset_version_id),
@@ -68,7 +71,41 @@ export async function loadTask(id: string) {
     vaultFiles: (vaultLinks ?? [])
       .filter((l) => l.file)
       .map((l) => ({ ...(l.file as unknown as LinkedVaultFile), section: l.section as LinkedVaultFile["section"] })),
+    vaultFolders,
   };
+}
+
+/** What is inside each linked vault folder right now, sub-folders included. */
+async function loadLinkedFolders(clientId: string, links: { folder_id: string; section: string }[]): Promise<LinkedVaultFolder[]> {
+  const supabase = await createClient();
+  const { data: folders } = await supabase.from("client_folders").select("*").eq("client_id", clientId).order("name");
+  const all = (folders ?? []) as VaultFolder[];
+  const below = (id: string) => {
+    const inside = new Set([id]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const f of all)
+        if (f.parent_id && inside.has(f.parent_id) && !inside.has(f.id)) {
+          inside.add(f.id);
+          grew = true;
+        }
+    }
+    return inside;
+  };
+  const trees = links
+    .map((l) => ({ link: l, root: all.find((f) => f.id === l.folder_id) }))
+    .filter((x): x is { link: typeof x.link; root: VaultFolder } => !!x.root)
+    .map((x) => ({ ...x, inside: below(x.root.id) }));
+  const ids = [...new Set(trees.flatMap((x) => [...x.inside]))];
+  const { data: files } = ids.length
+    ? await supabase.from("client_files").select("*").in("folder_id", ids).order("name")
+    : { data: [] };
+  return trees.map(({ link, root, inside }) => ({
+    ...root,
+    section: link.section as LinkedVaultFolder["section"],
+    subfolders: all.filter((f) => f.id !== root.id && inside.has(f.id)),
+    files: ((files ?? []) as VaultFile[]).filter((f) => f.folder_id && inside.has(f.folder_id)),
+  }));
 }
 
 /** People who can be @mentioned / shown as authors on a task: the team plus this client's people. */
