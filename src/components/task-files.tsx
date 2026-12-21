@@ -7,6 +7,7 @@ import { unlinkVaultFile } from "@/app/actions/vault";
 import { diagnoseUpload } from "@/app/actions/assets";
 import { FolderOpen, Lock, Paperclip, Plus } from "lucide-react";
 import type { LinkedVaultFile, TaskFile } from "@/lib/types";
+import { droppedFiles } from "@/lib/dropped-files";
 import { BLOCKED, putWithProgress } from "./asset-uploader";
 import { VaultIcon, openVaultItem } from "./client-vault";
 import { VaultPicker } from "./vault-picker";
@@ -254,11 +255,14 @@ function FileList({
             setDrag(true);
           }}
           onDragLeave={() => setDrag(false)}
-          onDrop={(e) => {
+          onDrop={async (e) => {
             e.preventDefault();
             setDrag(false);
-            const list = [...e.dataTransfer.files];
+            const hadFiles = e.dataTransfer.types.includes("Files");
+            // A dropped folder uploads every file inside it.
+            const list = (await droppedFiles(e.dataTransfer)).map((d) => d.file);
             if (list.length) upload(list);
+            else if (hadFiles) setError("That folder is empty.");
           }}
           className={`rounded-lg border border-dashed p-2 text-center text-sm ${drag ? "border-brand-400 bg-brand-50" : "border-zinc-300 bg-zinc-50/50 hover:border-zinc-400"}`}
         >
@@ -275,8 +279,8 @@ function FileList({
           />
           {progress.length ? (
             <div className="space-y-1.5 text-left">
-              {progress.map((p) => (
-                <div key={p.name}>
+              {progress.map((p, i) => (
+                <div key={i}>
                   <div className="flex justify-between text-xs">
                     <span className="truncate">{p.name}</span>
                     <span>{Math.round(p.p * 100)}%</span>

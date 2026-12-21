@@ -118,11 +118,13 @@ export async function createVaultFolder(input: { clientId: string; parentId: str
   const name = input.name.trim().slice(0, 120);
   if (!name) return { error: "Enter a folder name" };
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("client_folders")
-    .insert({ client_id: input.clientId, parent_id: input.parentId, name, created_by: me.id });
+    .insert({ client_id: input.clientId, parent_id: input.parentId, name, created_by: me.id })
+    .select("id")
+    .single();
   if (error) return { error: friendly(error) };
-  return done();
+  return { ...done(), id: data.id as string };
 }
 
 export async function renameVaultItem(input: { type: "file" | "folder"; id: string; name: string }) {

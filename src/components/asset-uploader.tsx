@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UploadCloud } from "lucide-react";
 import { diagnoseUpload, finalizeUpload, requestUpload } from "@/app/actions/assets";
+import { droppedFiles } from "@/lib/dropped-files";
 
 export const BLOCKED = "Upload failed. Check the storage bucket's CORS settings.";
 
@@ -99,11 +100,13 @@ export function AssetUploader({
             setDrag(true);
           }}
           onDragLeave={() => setDrag(false)}
-          onDrop={(e) => {
+          onDrop={async (e) => {
             e.preventDefault();
             setDrag(false);
-            const files = [...e.dataTransfer.files].filter((f) => /^(image|video)\//.test(f.type));
+            const dropped = (await droppedFiles(e.dataTransfer)).map((d) => d.file);
+            const files = dropped.filter((f) => /^(image|video)\//.test(f.type));
             if (files.length) upload(files);
+            else if (dropped.length) setError("Only images and videos can be uploaded here. Put other files under Files & links.");
           }}
           className={`rounded-xl border-2 border-dashed p-6 text-center text-sm transition ${drag ? "border-brand-400 bg-brand-50/70" : "border-zinc-200 bg-zinc-50/50 hover:border-zinc-300"}`}
         >
