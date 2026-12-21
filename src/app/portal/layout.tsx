@@ -6,10 +6,11 @@ import { signOut } from "@/app/actions/misc";
 import { Avatar, ClientAvatar } from "@/components/badges";
 import { UnreadBadge } from "@/components/unread-badge";
 import { NotificationsLive } from "@/components/notifications-live";
-import { LogoMark } from "@/components/logo";
+import { WorkspaceMark } from "@/components/logo";
+import { getBranding } from "@/lib/branding";
 
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
-  const [me, clients, unread] = await Promise.all([getMe(), getMyClients(), getUnreadCount()]);
+  const [me, clients, unread, branding] = await Promise.all([getMe(), getMyClients(), getUnreadCount(), getBranding()]);
   if (me.kind !== "client") redirect("/");
   const single = clients.length === 1 ? clients[0] : null;
   return (
@@ -20,7 +21,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
             {single ? (
               <ClientAvatar client={single} size={32} />
             ) : (
-              <LogoMark size={32} />
+              <WorkspaceMark branding={branding} size={32} />
             )}
             <span className="min-w-0 leading-tight">
               <span className="block truncate text-[15px] font-semibold tracking-tight">{single ? single.name : "Your content"}</span>

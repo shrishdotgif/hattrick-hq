@@ -15,13 +15,36 @@ export function LogoMark({ size = 28 }: { size?: number }) {
   );
 }
 
-export function Logo({ sub }: { sub?: string }) {
+/** What the workspace logo needs; the full Branding object fits. */
+export type LogoBranding = { name: string; tagline?: string; showName?: boolean; logoUrl?: string | null };
+
+/** The workspace's uploaded logo at this height (a wide logo keeps its shape), or the built-in mark. */
+export function WorkspaceMark({ branding, size = 28 }: { branding?: LogoBranding; size?: number }) {
+  if (!branding?.logoUrl) return <LogoMark size={size} />;
   return (
-    <span className="flex items-center gap-2.5">
-      <LogoMark />
-      <span className="leading-tight">
-        <span className="block text-[15px] font-semibold tracking-tight text-zinc-950">Hattrick HQ</span>
-        {sub && <span className="block text-[11px] text-zinc-500">{sub}</span>}
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={branding.logoUrl} alt="" className="shrink-0 rounded-lg object-contain object-left" style={{ height: size, width: "auto", minWidth: size, maxWidth: size * 5 }} />
+  );
+}
+
+/**
+ * The sidebar / sign-in logo block: mark, name and subtitle. With "logo only" chosen it shows
+ * just the uploaded image, as wide as it needs (for logos that already contain the name).
+ */
+export function Logo({ branding, sub }: { branding?: LogoBranding; sub?: string }) {
+  const name = branding?.name ?? "Hattrick HQ";
+  if (branding?.logoUrl && branding.showName === false) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={branding.logoUrl} alt={name} className="block h-9 w-auto max-w-full object-contain object-left" />
+    );
+  }
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <WorkspaceMark branding={branding} />
+      <span className="min-w-0 leading-tight">
+        <span className="block truncate text-[15px] font-semibold tracking-tight text-zinc-950">{name}</span>
+        {sub && <span className="block truncate text-[11px] text-zinc-500">{sub}</span>}
       </span>
     </span>
   );

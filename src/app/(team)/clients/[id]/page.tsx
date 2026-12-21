@@ -21,6 +21,16 @@ import { ClientVault } from "@/components/client-vault";
 import { ClientLogins } from "@/components/client-logins";
 import { vaultKeyConfigured } from "@/lib/vault-crypto";
 import type { Client, ClientLogin, Profile, VaultFile, VaultFolder } from "@/lib/types";
+import { pageMeta, clientName } from "@/lib/page-meta";
+
+const CLIENT_VIEWS: Record<string, string> = { list: "Tasks", fields: "Fields", files: "Files", logins: "Logins" };
+
+export async function generateMetadata({ params, searchParams }: PageProps<"/clients/[id]">) {
+  const [{ id }, { view }] = await Promise.all([params, searchParams]);
+  const name = await clientName(id);
+  const section = typeof view === "string" ? CLIENT_VIEWS[view] : undefined;
+  return pageMeta(name && section ? `${section} · ${name}` : name, "Client");
+}
 
 export default async function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
   const { id } = await params;

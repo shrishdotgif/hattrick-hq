@@ -1,9 +1,14 @@
 import { requireTeam } from "@/lib/auth";
 import { NotificationSettings } from "@/components/notification-settings";
 import { ProfilePictureCard } from "@/components/profile-picture";
+import { pageMeta } from "@/lib/page-meta";
 
 function stillMuted(until: string | null | undefined) {
   return until && Date.parse(until) > Date.now() ? until : null;
+}
+
+export async function generateMetadata() {
+  return pageMeta("Settings", "Settings");
 }
 
 export default async function SettingsPage() {

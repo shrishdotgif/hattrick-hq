@@ -9,6 +9,11 @@ import { columnFor, monthRange } from "@/lib/calendar";
 import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
 import { ClientDot, ClientMark, INTERNAL_COLOR } from "@/components/badges";
+import { pageMeta } from "@/lib/page-meta";
+
+export async function generateMetadata() {
+  return pageMeta("Calendar", "Calendar");
+}
 
 export default async function CalendarPage({ searchParams }: PageProps<"/calendar">) {
   const meId = await getUserId();

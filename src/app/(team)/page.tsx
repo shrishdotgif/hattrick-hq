@@ -9,6 +9,11 @@ import { EmptyState } from "@/components/empty-state";
 import { fmtDate, isOverdue } from "@/lib/dates";
 import { canSeeInternal } from "@/lib/permissions";
 import { fetchMyOpsTasks } from "@/lib/ops-data";
+import { pageMeta } from "@/lib/page-meta";
+
+export async function generateMetadata() {
+  return pageMeta("Home", "Home");
+}
 
 export default async function Home() {
   const today = format(new Date(), "yyyy-MM-dd");

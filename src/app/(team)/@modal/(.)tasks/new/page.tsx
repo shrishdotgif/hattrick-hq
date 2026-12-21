@@ -2,6 +2,11 @@ import { requireTeam, getMyClients, getTeam } from "@/lib/auth";
 import { getFieldConfig } from "@/lib/fields";
 import { Modal } from "@/components/modal";
 import { TaskForm } from "@/components/task-form";
+import { pageMeta } from "@/lib/page-meta";
+
+export async function generateMetadata() {
+  return pageMeta("New task", "New task");
+}
 
 export default async function NewTaskModal({ searchParams }: PageProps<"/tasks/new">) {
   const { client } = await searchParams;
