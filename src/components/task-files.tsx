@@ -79,6 +79,11 @@ export function TaskFiles({
   // A linked folder counts once, however much is inside it.
   const inSection = (k: Kind | "link") => list(k).length + fromVault(k).length + foldersIn(k).length;
   const total = files.length + vaultFiles.length + vaultFolders.length;
+  // Files in a section, counting each linked folder's files, for "Download all".
+  const downloadableIn = (k: Kind) =>
+    list(k).filter((f) => f.storage_key).length +
+    fromVault(k).filter((f) => f.kind === "file").length +
+    foldersIn(k).reduce((n, f) => n + f.files.filter((x) => x.kind === "file").length, 0);
   // "From client vault" sits next to every add button when the task has a client.
   const vaultButton = (k: Kind | "link") =>
     clientId ? (
@@ -109,7 +114,7 @@ export function TaskFiles({
                 </h3>
                 <p className="truncate text-xs text-zinc-500" title={s.hint}>{s.hint}</p>
               </div>
-              {s.kind !== "link" && list(s.kind).length > 1 && <DownloadAll files={list(s.kind)} />}
+              {s.kind !== "link" && downloadableIn(s.kind) > 1 && <DownloadAll href={`/api/files/zip?task=${taskId}&section=${s.kind}`} />}
             </div>
             <VaultFolderRows taskId={taskId} clientId={clientId} folders={foldersIn(s.kind)} canEdit={s.kind === "link" ? canEditLinks : canUpload} onPreview={setPreview} />
             <VaultRows taskId={taskId} files={fromVault(s.kind)} canEdit={s.kind === "link" ? canEditLinks : canUpload} onPreview={setPreview} />
@@ -145,27 +150,15 @@ export function TaskFiles({
   );
 }
 
-function DownloadAll({ files, label = "Download all" }: { files: PreviewFile[]; label?: string }) {
+/**
+ * One .zip of everything, built on the server. Separate downloads fired one after another get
+ * blocked by Chrome ("download multiple files?") and Safari, so only the first file arrived.
+ */
+export function DownloadAll({ href, label = "Download all" }: { href: string; label?: string }) {
   return (
-    <button
-      type="button"
-      className="text-xs font-medium text-zinc-500 hover:text-zinc-900"
-      onClick={() => {
-        // One download per file, a moment apart so the browser doesn't drop any.
-        files.forEach((f, i) =>
-          setTimeout(() => {
-            const a = document.createElement("a");
-            a.href = `/api/files/${f.id}?download`;
-            a.download = f.name;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-          }, i * 400),
-        );
-      }}
-    >
+    <a href={href} download className="text-xs font-medium text-zinc-500 hover:text-zinc-900" title="Download everything as one .zip">
       {label}
-    </button>
+    </a>
   );
 }
 
@@ -577,7 +570,7 @@ function VaultFolderRows({
                       Open in vault
                     </a>
                   ) : <span />}
-                  {downloadable.length > 1 && <DownloadAll files={downloadable} />}
+                  {downloadable.length > 0 && <DownloadAll href={`/api/files/zip?folder=${f.id}`} />}
                 </div>
               </div>
             )}
