@@ -386,9 +386,20 @@ export function AssetReview({
               <button className="btn-secondary !px-2" onClick={() => seekFrame(currentFrame() + 1)} title="Next frame (→)" aria-label="Next frame">
                 <StepForward className="h-4 w-4" />
               </button>
-              <span className="rounded-md bg-zinc-100 px-2 py-1 font-mono text-xs tabular-nums text-zinc-700">
-                {fmtTimecode(time, fps)} / {fmtTimecode(duration, fps)} · frame {frame}
-              </span>
+              {(() => {
+                // Pad to the longest value this clip can show, so the pill never changes width during playback.
+                const totalFrames = Math.max(0, Math.floor(duration * fps + 1e-3));
+                const durLabel = fmtTimecode(duration, fps);
+                const label = `${fmtTimecode(time, fps).padStart(durLabel.length, " ")} / ${durLabel} · frame ${String(frame).padStart(
+                  String(totalFrames).length,
+                  " ",
+                )}`;
+                return (
+                  <span className="shrink-0 whitespace-pre rounded-md bg-zinc-100 px-2 py-1 font-mono text-xs tabular-nums text-zinc-700">
+                    {label}
+                  </span>
+                );
+              })()}
               <select
                 value={rate}
                 onChange={(e) => {
@@ -404,7 +415,9 @@ export function AssetReview({
                   </option>
                 ))}
               </select>
-              <span className="ml-auto hidden text-xs text-zinc-400 xl:inline">
+            </div>
+            <div className="hidden justify-end whitespace-nowrap text-xs text-zinc-400 xl:flex xl:items-center xl:gap-1">
+              <span>
                 <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 text-[10px]">Space</kbd> play/pause ·{" "}
                 <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 text-[10px]">← →</kbd> 1 frame ·{" "}
                 <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 text-[10px]">Shift</kbd> 1 sec
