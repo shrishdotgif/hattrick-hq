@@ -98,6 +98,15 @@ export async function setAssetStatus(assetId: string, status: "in_review" | "cha
         ? { error: { message: "Not allowed" } }
         : await supabase.rpc("client_decide_asset", { aid: assetId, decision: status });
   if (error) return { error: error.message };
+  // A reviewer flagging a file during internal review sends the whole task back.
+  if (me.kind === "team" && status === "changes_requested") {
+    const { data: a } = await supabase.from("assets").select("task:tasks(id,status,reviewer_ids)").eq("id", assetId).single();
+    const task = (a?.task ?? null) as unknown as { id: string; status: string; reviewer_ids: string[] } | null;
+    if (task?.status === "internal_review" && task.reviewer_ids?.includes(me.id)) {
+      await supabase.rpc("review_decide", { kind: "task", tid: task.id, decision: "changes_requested", note: null });
+      await deliverPush();
+    }
+  }
   if (me.kind === "client") await deliverPush();
   revalidatePath("/", "layout");
   return { ok: true };

@@ -31,8 +31,22 @@ export function NavLink({ href, children, exact }: { href: string; children: Rea
 }
 
 /** Bottom tab bar item on phones. */
-export function TabLink({ href, children, exact, label }: { href: string; children: React.ReactNode; exact?: boolean; label: string }) {
-  const active = useActive(href, exact);
+export function TabLink({
+  href,
+  children,
+  exact,
+  label,
+  alsoActive,
+}: {
+  href: string;
+  children: React.ReactNode;
+  exact?: boolean;
+  label: string;
+  /** Another page that belongs to this tab (Tasks: the Review tray). */
+  alsoActive?: string;
+}) {
+  const pathname = usePathname();
+  const active = useActive(href, exact) || (!!alsoActive && pathname.startsWith(alsoActive));
   return (
     <Link
       href={href}

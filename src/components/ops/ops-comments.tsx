@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { MessageSquare, Trash2 } from "lucide-react";
 import { addOpsComment, deleteOpsComment } from "@/app/actions/ops";
 import { timeAgo } from "@/lib/dates";
@@ -10,6 +10,8 @@ import type { Profile } from "@/lib/types";
 import { Avatar } from "@/components/badges";
 import { MentionInput, encodeMentions } from "@/components/mention-input";
 import { RichBody } from "@/components/rich-body";
+import { RequestChangesBanner, useRequestChanges } from "@/components/review-request";
+import { reviewDecide } from "@/app/actions/reviews";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role" | "kind">;
 
@@ -32,18 +34,34 @@ export function OpsComments({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const byId = new Map(people.map((p) => [p.id, p]));
+  // "Request changes" from the Review panel: this comment sends the task back.
+  const request = useRequestChanges(taskId);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (request.nonce) box.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [request.nonce]);
 
   function send() {
     if (!text.trim()) return;
     setError(null);
     start(async () => {
       const res = await addOpsComment(taskId, encodeMentions(text, picked));
-      if ("error" in res) setError(res.error);
-      else {
-        setText("");
-        setPicked([]);
-        router.refresh();
+      if ("error" in res) {
+        setError(res.error);
+        return;
       }
+      if (request.active) {
+        const r = await reviewDecide("ops", taskId, "changes_requested", text.trim());
+        if ("error" in r && r.error) {
+          setError(`Comment posted, but the task wasn't sent back: ${r.error}`);
+          router.refresh();
+          return;
+        }
+        request.cancel();
+      }
+      setText("");
+      setPicked([]);
+      router.refresh();
     });
   }
 
@@ -91,18 +109,28 @@ export function OpsComments({
           })}
         </ul>
       )}
-      <MentionInput
-        value={text}
-        onChange={setText}
-        onPick={(p) => setPicked((x) => [...x, p])}
-        people={people.filter((p) => p.id !== meId)}
-        onSubmit={send}
-        placeholder="Write an update… use @ to mention someone"
-      />
+      <div ref={box}>
+        {request.active && <RequestChangesBanner onCancel={request.cancel} />}
+        <MentionInput
+          key={request.active ? `request-${request.nonce}` : "comment"}
+          value={text}
+          onChange={setText}
+          onPick={(p) => setPicked((x) => [...x, p])}
+          people={people.filter((p) => p.id !== meId)}
+          onSubmit={send}
+          autoFocus={request.active}
+          placeholder={request.active ? "What needs to change?" : "Write an update… use @ to mention someone"}
+        />
+      </div>
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="text-xs text-rose-600">{error}</span>
-        <button type="button" onClick={send} disabled={pending || !text.trim()} className="btn btn-sm">
-          Comment
+        <button
+          type="button"
+          onClick={send}
+          disabled={pending || !text.trim()}
+          className={`btn btn-sm ${request.active ? "!bg-rose-600 !ring-rose-700/50 hover:!bg-rose-700" : ""}`}
+        >
+          {request.active ? "Send back with changes" : "Comment"}
         </button>
       </div>
     </div>

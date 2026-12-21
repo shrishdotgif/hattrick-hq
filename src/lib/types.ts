@@ -46,6 +46,10 @@ export type Task = {
   assignee_id: string | null;
   assignee_ids: string[];
   reviewer_ids: string[];
+  /** Goes up by one each time the task is sent for internal review (0013). */
+  review_round?: number;
+  review_sent_at?: string | null;
+  review_sent_by?: string | null;
   /** No longer shown; role comes from each person's profile. */
   job_role: string | null;
   deadline: string | null;

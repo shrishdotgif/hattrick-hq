@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { addDays, format } from "date-fns";
-import { AlertTriangle, ArrowRight, CalendarClock, CheckSquare, Clock, Hourglass, Megaphone, Plus } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarClock, CheckSquare, Clock, Eye, Hourglass, Megaphone, Plus } from "lucide-react";
 import { requireTeam, getUserId, displayName } from "@/lib/auth";
 import { fetchTasks, fetchTasksInRange } from "@/lib/queries";
 import { TaskTable } from "@/components/task-table";
 import { ClientMark, StatusBadge } from "@/components/badges";
 import { EmptyState } from "@/components/empty-state";
 import { fmtDate, isOverdue } from "@/lib/dates";
-import { canSeeInternal } from "@/lib/permissions";
+import { canReview, canSeeInternal } from "@/lib/permissions";
+import { countMyReviews } from "@/lib/reviews";
 import { fetchMyOpsTasks } from "@/lib/ops-data";
 
 export default async function Home() {
@@ -22,8 +23,12 @@ export default async function Home() {
     fetchTasks({ status: "client_review" }, meId),
   ]);
 
-  // Internal & ops tasks I own, help on or review, for people whose role can see the tracker.
-  const myOps = canSeeInternal(me.role) ? await fetchMyOpsTasks(me.id) : [];
+  // Internal & ops tasks I own or help on, for people whose role can see the tracker.
+  // Tasks I only review are counted in their own tile (the Review tray).
+  const [myOps, reviews] = await Promise.all([
+    canSeeInternal(me.role) ? fetchMyOpsTasks(me.id) : [],
+    canReview(me.role) ? countMyReviews(me.id, canSeeInternal(me.role)) : null,
+  ]);
   const dues = [...mine.map((t) => ({ d: t.deadline, s: t.status })), ...myOps.map((o) => ({ d: o.due_date, s: o.status }))];
   const openCount = dues.length;
   const overdue = dues.filter((x) => isOverdue(x.d, x.s));
@@ -40,6 +45,9 @@ export default async function Home() {
       alert: overdue.length > 0,
     },
     { label: "Due in 7 days", value: dueWeek.length, href: "/tasks?assignee=me&deadline=week", icon: Clock, tone: "bg-sky-50 text-sky-600" },
+    ...(reviews === null
+      ? []
+      : [{ label: "Waiting on your review", value: reviews, href: "/review", icon: Eye, tone: reviews ? "bg-violet-50 text-violet-600" : "bg-zinc-100 text-zinc-500" }]),
     { label: "Waiting on clients", value: withClient.length, href: "/tasks?status=client_review", icon: Hourglass, tone: "bg-amber-50 text-amber-600" },
   ];
 
@@ -52,7 +60,7 @@ export default async function Home() {
         </h1>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      <div className={`grid grid-cols-2 gap-3 lg:gap-4 ${stats.length > 4 ? "sm:grid-cols-3 lg:grid-cols-5" : "lg:grid-cols-4"}`}>
         {stats.map((s) => (
           <Link key={s.label} href={s.href} className="card group p-4 transition hover:-translate-y-0.5 hover:shadow-pop sm:p-5">
             <div className="flex items-start justify-between">

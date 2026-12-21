@@ -15,7 +15,10 @@ export type Role = {
   send_to_client: boolean;
   delete_tasks: DeleteScope;
   upload_files: boolean;
+  /** Kept in step with review_tasks by the database (0013); no longer shown. */
   approve_files: boolean;
+  /** Can be picked as a reviewer, gets the Review tray, approves or requests changes (and approves files). */
+  review_tasks?: boolean;
   delete_comments: boolean;
   resolve_comments: boolean;
   manage_team: boolean;
@@ -30,7 +33,7 @@ export type Role = {
 export type BoolPerm = Exclude<keyof Role, "id" | "name" | "builtin" | "delete_tasks">;
 
 type Row =
-  | { kind: "bool"; key: BoolPerm; label: string; hint?: string }
+  | { kind: "bool"; key: Exclude<BoolPerm, "approve_files">; label: string; hint?: string }
   | { kind: "clients"; key: "all_clients"; label: string; hint?: string }
   | { kind: "delete"; key: "delete_tasks"; label: string; hint?: string };
 
@@ -47,7 +50,18 @@ export const PERMISSION_GROUPS: { title: string; rows: Row[] }[] = [
     rows: [
       { kind: "bool", key: "create_tasks", label: "Create tasks" },
       { kind: "bool", key: "edit_tasks", label: "Edit task details", hint: "Title, brief, dates, caption, assignee" },
-      { kind: "bool", key: "approve_status", label: "Mark as Approved, Scheduled or Published", hint: "Other status changes are open to everyone" },
+      {
+        kind: "bool",
+        key: "review_tasks",
+        label: "Review and sign off deliverables",
+        hint: "Can be picked as a reviewer, gets the Review tray, and can approve tasks and files or request changes",
+      },
+      {
+        kind: "bool",
+        key: "approve_status",
+        label: "Mark as Client approved, Scheduled or Published",
+        hint: "Also Internally approved without waiting for reviewers. Other status changes are open to everyone",
+      },
       { kind: "bool", key: "send_to_client", label: "Send to client", hint: "Makes a post visible in the client portal" },
       { kind: "delete", key: "delete_tasks", label: "Delete tasks" },
     ],
@@ -56,7 +70,6 @@ export const PERMISSION_GROUPS: { title: string; rows: Row[] }[] = [
     title: "Files and comments",
     rows: [
       { kind: "bool", key: "upload_files", label: "Upload, rename and delete files" },
-      { kind: "bool", key: "approve_files", label: "Approve files internally" },
       { kind: "bool", key: "resolve_comments", label: "Resolve other people’s comments", hint: "Everyone can resolve their own" },
       { kind: "bool", key: "delete_comments", label: "Delete other people’s comments" },
       { kind: "bool", key: "view_logins", label: "See and edit client logins", hint: "Passwords in each client's Logins tab" },
@@ -83,7 +96,7 @@ export const DELETE_SCOPES: { value: DeleteScope; label: string }[] = [
 /** Every permission a new role copies from another. */
 export const ROLE_FIELDS = [
   "all_clients", "internal_tasks", "create_tasks", "edit_tasks", "approve_status", "send_to_client", "delete_tasks",
-  "upload_files", "approve_files", "delete_comments", "resolve_comments", "manage_team", "manage_clients",
+  "upload_files", "review_tasks", "delete_comments", "resolve_comments", "manage_team", "manage_clients",
   "manage_roles", "manage_fields", "setup_client_fields", "view_logins",
 ] as const;
 
@@ -106,7 +119,8 @@ export function roleSummary(r: Role) {
     !r.create_tasks && "create tasks",
     !r.edit_tasks && "edit tasks",
     !r.upload_files && "upload files",
-    !r.approve_status && !r.approve_files ? "approve" : !r.approve_status ? "approve tasks" : !r.approve_files ? "approve files" : false,
+    !r.review_tasks && "review",
+    !r.approve_status && "mark client approval",
     !r.send_to_client && "send to client",
   ].filter(Boolean) as string[];
   const manages = [r.manage_team && "the team", r.manage_clients && "clients", r.manage_roles && "roles", r.manage_fields && "task fields"].filter(Boolean) as string[];
@@ -148,6 +162,7 @@ export function legacyRole(appRole: string): Role {
     delete_tasks: appRole === "member" ? "own" : "any",
     upload_files: true,
     approve_files: true,
+    review_tasks: true,
     delete_comments: admin,
     resolve_comments: appRole !== "member",
     manage_team: admin,
@@ -161,3 +176,7 @@ export function legacyRole(appRole: string): Role {
 
 /** Internal & ops tasks. Hidden until the internal tasks migration (0006) has added the permission. */
 export const canSeeInternal = (r: Pick<Role, "internal_tasks"> | null | undefined) => r?.internal_tasks === true;
+
+/** Can review and sign off deliverables. Before the 0013 database update, file approval stood in for it. */
+export const canReview = (r: Pick<Role, "review_tasks" | "approve_files"> | null | undefined) =>
+  !!r && (r.review_tasks ?? r.approve_files);

@@ -31,8 +31,9 @@ export function readOpsFilters(sp: Record<string, string | string[] | undefined>
 export async function fetchOpsTasks(f: OpsFilters, meId: string): Promise<OpsRow[]> {
   const supabase = await createClient();
   let q = supabase.from("ops_tasks").select("*, ops_comments(count)");
-  const who = f.mine ? meId : f.person;
-  if (who) q = q.or(`owner_id.eq.${who},helper_ids.cs.{${who}},reviewer_ids.cs.{${who}}`);
+  // "My tasks" is the work I do; tasks I only review live in the Review tray.
+  if (f.mine) q = q.or(`owner_id.eq.${meId},helper_ids.cs.{${meId}}`);
+  else if (f.person) q = q.or(`owner_id.eq.${f.person},helper_ids.cs.{${f.person}},reviewer_ids.cs.{${f.person}}`);
   if (f.category) q = q.eq("category", f.category);
   if (f.priority) q = q.in("priority", f.priority.split(","));
   if (f.q) q = q.ilike("title", `%${f.q.replace(/[%_,()]/g, "")}%`);
@@ -74,7 +75,8 @@ export async function getOpsPeople() {
 }
 
 /**
- * The open tracker tasks someone owns, helps on or reviews, for "My tasks" lists (Home and /tasks?assignee=me).
+ * The open tracker tasks someone owns or helps on, for "My tasks" lists (Home and /tasks?assignee=me).
+ * Tasks they only review are in the Review tray instead.
  * Narrowed by the task-list filters that also make sense here; filters with no tracker meaning
  * (a client, platform, tag, campaign, job role or content status) leave the tracker out.
  * Empty before the migration has run.
@@ -87,7 +89,7 @@ export async function fetchMyOpsTasks(meId: string, f: Pick<TaskFilters, "client
   let q = supabase
     .from("ops_tasks")
     .select("id,title,status,priority,category,due_date,repeat,owner_id,helper_ids,reviewer_ids")
-    .or(`owner_id.eq.${meId},helper_ids.cs.{${meId}},reviewer_ids.cs.{${meId}}`)
+    .or(`owner_id.eq.${meId},helper_ids.cs.{${meId}}`)
     .neq("status", "done");
   if (f.category) q = q.eq("category", f.category);
   if (f.priority) q = q.in("priority", f.priority.split(","));

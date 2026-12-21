@@ -2,7 +2,7 @@ import { addDays, format, isBefore, parseISO, startOfDay } from "date-fns";
 
 /** Internal & ops tracker: the agency's own to-dos. Separate from client content tasks. */
 
-export type OpsStatus = "todo" | "in_progress" | "waiting" | "done";
+export type OpsStatus = "todo" | "in_progress" | "review" | "waiting" | "done";
 export type OpsRepeat = "none" | "daily" | "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
 export type ChecklistItem = { id: string; text: string; done: boolean };
 export type OpsLink = { id: string; name: string; url: string };
@@ -18,6 +18,10 @@ export type OpsTask = {
   helper_ids: string[];
   /** Who checks the work before it's done. */
   reviewer_ids: string[];
+  /** Goes up by one each time the task is sent for review (0013). */
+  review_round?: number;
+  review_sent_at?: string | null;
+  review_sent_by?: string | null;
   due_date: string | null;
   checklist: ChecklistItem[];
   links: OpsLink[];
@@ -41,6 +45,7 @@ export type OpsComment = {
 export const OPS_STATUSES: { value: OpsStatus; label: string; dot: string; color: string }[] = [
   { value: "todo", label: "To do", dot: "bg-zinc-400", color: "bg-zinc-50 text-zinc-700 ring-zinc-500/20" },
   { value: "in_progress", label: "In progress", dot: "bg-sky-500", color: "bg-sky-50 text-sky-700 ring-sky-600/20" },
+  { value: "review", label: "In review", dot: "bg-violet-500", color: "bg-violet-50 text-violet-700 ring-violet-600/20" },
   { value: "waiting", label: "Waiting", dot: "bg-amber-500", color: "bg-amber-50 text-amber-800 ring-amber-600/25" },
   { value: "done", label: "Done", dot: "bg-emerald-500", color: "bg-emerald-50 text-emerald-700 ring-emerald-600/20" },
 ];

@@ -46,6 +46,10 @@ function text(j: Job) {
       return { title: `New task for you: ${task}`, body: `Assigned by ${who}` };
     case "review_requested":
       return { title: `Review for you: ${task}`, body: `Asked by ${who}` };
+    case "review_ready":
+      return { title: `Ready for your review: ${task}`, body: `Sent by ${who}` };
+    case "review_decision":
+      return { title: j.message || `${who} reviewed ${task}`, body: `From ${who}` };
     case "client_comment":
       return { title: `${who} commented on ${task}`, body: plainBody(j.message ?? "") };
     case "client_decision":

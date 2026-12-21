@@ -4,7 +4,7 @@ import { useTransition } from "react";
 import { setTaskField } from "@/app/actions/tasks";
 import { statusesFor, statusMeta } from "@/lib/constants";
 
-const SIGN_OFF = new Set(["approved", "scheduled", "published"]);
+const SIGN_OFF = new Set(["internally_approved", "approved", "scheduled", "published"]);
 
 export function StatusSelect({
   taskId,

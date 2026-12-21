@@ -3,7 +3,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { mergeJobRoles } from "@/lib/constants";
-import { canManageAnything, legacyRole, sortRoles, type BoolPerm, type Role } from "@/lib/permissions";
+import { canManageAnything, canReview, legacyRole, sortRoles, type BoolPerm, type Role } from "@/lib/permissions";
 import type { Client, Profile } from "@/lib/types";
 
 /**
@@ -74,6 +74,15 @@ export const getTeam = cache(async (): Promise<Profile[]> => {
   const supabase = await createClient();
   const { data } = await supabase.from("profiles").select("*").eq("kind", "team").order("full_name");
   return (data ?? []) as Profile[];
+});
+
+/** Ids of team members whose role can review (the reviewer picker). Everyone before roles exist. */
+export const getReviewerIds = cache(async (): Promise<string[]> => {
+  const [roles, team] = await Promise.all([getRoles(), getTeam()]);
+  if (!roles.length) return team.map((p) => p.id);
+  const ok = new Set(roles.filter((r) => canReview(r)).map((r) => r.id));
+  const builtin = new Map(roles.filter((r) => r.builtin).map((r) => [r.builtin, r.id]));
+  return team.filter((p) => ok.has(p.role_id ?? builtin.get(p.app_role) ?? "")).map((p) => p.id);
 });
 
 /** Role names to offer on tasks and in filters (plus any already in use). */

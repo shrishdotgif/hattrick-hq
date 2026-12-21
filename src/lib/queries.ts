@@ -16,7 +16,7 @@ export const TASK_SELECT =
 export type TaskFilters = {
   client?: string; // uuid | "internal" | "clients"
   category?: string;
-  assignee?: string; // uuid | "me" | "none"
+  assignee?: string; // uuid | "me" | "none" | "review-me" | "review-none"
   role?: string; // tasks where anyone assigned has this role
   platform?: string;
   tag?: string;
@@ -57,6 +57,9 @@ export async function fetchTasks(f: TaskFilters, meId: string, extra?: { clientV
   if (f.category) q = q.eq("category", f.category);
   if (f.assignee === "me") q = q.contains("assignee_ids", [meId]);
   else if (f.assignee === "none") q = q.eq("assignee_ids", "{}");
+  // Reviewing: tasks waiting in Internal review for me, or with nobody to review them.
+  else if (f.assignee === "review-me") q = q.contains("reviewer_ids", [meId]).eq("status", "internal_review");
+  else if (f.assignee === "review-none") q = q.eq("reviewer_ids", "{}").eq("status", "internal_review");
   else if (f.assignee) q = q.contains("assignee_ids", [f.assignee]);
   if (f.role) {
     // Role lives on each person, so find the people with it first.

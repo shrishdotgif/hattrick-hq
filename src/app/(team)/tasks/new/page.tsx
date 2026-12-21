@@ -1,11 +1,11 @@
-import { requireTeam, getMyClients, getTeam } from "@/lib/auth";
+import { requireTeam, getMyClients, getTeam, getReviewerIds } from "@/lib/auth";
 import { getFieldConfig } from "@/lib/fields";
 import { TaskForm } from "@/components/task-form";
 
 export default async function NewTaskPage({ searchParams }: PageProps<"/tasks/new">) {
   const { client } = await searchParams;
-  const [me, clients, team, { options, fields, setups }] = await Promise.all([
-    requireTeam(), getMyClients(), getTeam(), getFieldConfig(),
+  const [me, clients, team, { options, fields, setups }, reviewerPool] = await Promise.all([
+    requireTeam(), getMyClients(), getTeam(), getFieldConfig(), getReviewerIds(),
   ]);
   return (
     <div className="mx-auto max-w-2xl">
@@ -14,7 +14,7 @@ export default async function NewTaskPage({ searchParams }: PageProps<"/tasks/ne
         <p className="page-subtitle">Fill in what you know now. You can change any of it later.</p>
       </div>
       <div className="card p-5">
-        <TaskForm clients={clients} team={team} options={options} fields={fields} setups={setups} perms={me.role} defaultClientId={typeof client === "string" ? client : undefined} />
+        <TaskForm clients={clients} team={team} options={options} fields={fields} setups={setups} perms={me.role} reviewerPool={reviewerPool} defaultClientId={typeof client === "string" ? client : undefined} />
       </div>
     </div>
   );
