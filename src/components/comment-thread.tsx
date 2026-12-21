@@ -7,7 +7,7 @@ import { timeAgo } from "@/lib/dates";
 import { Avatar } from "./badges";
 import { MentionInput, encodeMentions } from "./mention-input";
 import { RichBody } from "./rich-body";
-import { RequestChangesBanner, useRequestChanges } from "./review-request";
+import { SendBackTick, useRequestChanges } from "./review-request";
 import { reviewDecide } from "@/app/actions/reviews";
 import { CornerDownRight, Eye, Lock, MessageSquare, SmilePlus } from "lucide-react";
 
@@ -109,7 +109,7 @@ export function CommentThread({
             taskId={taskId}
             visibility={tab}
             people={mentionable}
-            requestChanges={request.active && tab === "internal" ? { nonce: request.nonce, done: request.cancel } : undefined}
+            requestChanges={request.shown && tab === "internal" ? { nonce: request.nonce, on: request.active, setOn: request.setActive, done: request.done } : undefined}
           />
         </div>
       )}
@@ -348,7 +348,7 @@ export function Composer({
   onPosted?: () => void;
   placeholder?: string;
   /** Posting this comment also sends the task back with changes requested (the reviewer's note). */
-  requestChanges?: { nonce: number; done: () => void };
+  requestChanges?: { nonce: number; on: boolean; setOn: (v: boolean) => void; done: () => void };
 }) {
   const [body, setBody] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -376,7 +376,7 @@ export function Composer({
         setError(res.error);
         return;
       }
-      if (requestChanges) {
+      if (requestChanges?.on) {
         const r = await reviewDecide("task", taskId, "changes_requested", body.trim());
         if ("error" in r && r.error) {
           setError(`Comment posted, but the task wasn't sent back: ${r.error}`);
@@ -401,21 +401,21 @@ export function Composer({
   }
   return (
     <div className="space-y-2" ref={box}>
-      {requestChanges && <RequestChangesBanner onCancel={requestChanges.done} />}
       <MentionInput
-        key={requestChanges ? `request-${requestChanges.nonce}` : "comment"}
+        key={`comment-${requestChanges?.nonce ?? 0}`}
         value={body}
         onChange={setBody}
         onPick={(p) => setPicked((x) => [...x, p])}
         people={people}
         onSubmit={submit}
         autoFocus={compact || !!requestChanges}
-        placeholder={requestChanges ? "What needs to change?" : placeholder}
+        placeholder={placeholder}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <button onClick={submit} disabled={pending || !body.trim()} className={`btn ${compact ? "btn-sm" : ""} ${requestChanges ? "!bg-rose-600 !ring-rose-700/50 hover:!bg-rose-700" : ""}`}>
-          {pending ? "Posting…" : requestChanges ? "Send back with changes" : parentId ? "Reply" : "Comment"}
+        <button onClick={submit} disabled={pending || !body.trim()} className={`btn ${compact ? "btn-sm" : ""}`}>
+          {pending ? "Posting…" : parentId ? "Reply" : "Comment"}
         </button>
+        {requestChanges && <SendBackTick checked={requestChanges.on} onChange={requestChanges.setOn} />}
         {compact && (
           <button onClick={() => setOpen(false)} className="btn-ghost btn-sm">
             Cancel

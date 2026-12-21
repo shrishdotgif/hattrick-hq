@@ -10,7 +10,7 @@ import type { Profile } from "@/lib/types";
 import { Avatar } from "@/components/badges";
 import { MentionInput, encodeMentions } from "@/components/mention-input";
 import { RichBody } from "@/components/rich-body";
-import { RequestChangesBanner, useRequestChanges } from "@/components/review-request";
+import { SendBackTick, useRequestChanges } from "@/components/review-request";
 import { reviewDecide } from "@/app/actions/reviews";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role" | "kind">;
@@ -57,7 +57,7 @@ export function OpsComments({
           router.refresh();
           return;
         }
-        request.cancel();
+        request.done();
       }
       setText("");
       setPicked([]);
@@ -110,28 +110,25 @@ export function OpsComments({
         </ul>
       )}
       <div ref={box}>
-        {request.active && <RequestChangesBanner onCancel={request.cancel} />}
         <MentionInput
-          key={request.active ? `request-${request.nonce}` : "comment"}
+          key={`comment-${request.nonce}`}
           value={text}
           onChange={setText}
           onPick={(p) => setPicked((x) => [...x, p])}
           people={people.filter((p) => p.id !== meId)}
           onSubmit={send}
-          autoFocus={request.active}
-          placeholder={request.active ? "What needs to change?" : "Write an update… use @ to mention someone"}
+          autoFocus={request.nonce > 0}
+          placeholder="Write an update… use @ to mention someone"
         />
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="text-xs text-rose-600">{error}</span>
-        <button
-          type="button"
-          onClick={send}
-          disabled={pending || !text.trim()}
-          className={`btn btn-sm ${request.active ? "!bg-rose-600 !ring-rose-700/50 hover:!bg-rose-700" : ""}`}
-        >
-          {request.active ? "Send back with changes" : "Comment"}
-        </button>
+        <div className="flex items-center gap-3">
+          {request.shown && <SendBackTick checked={request.active} onChange={request.setActive} />}
+          <button type="button" onClick={send} disabled={pending || !text.trim()} className="btn btn-sm">
+            Comment
+          </button>
+        </div>
       </div>
     </div>
   );
