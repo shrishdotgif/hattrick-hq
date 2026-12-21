@@ -304,6 +304,11 @@ export function ClientVault({
                   </span>
                 </span>
               </button>
+              {countIn(f.id) > 0 && (
+                <a href={`/api/files/zip?folder=${f.id}`} download className="icon-btn shrink-0" aria-label={`Download ${f.name} as a zip`} title="Download folder (.zip)">
+                  <DownloadIcon />
+                </a>
+              )}
               {canChange(f.created_by) && (
                 <RowActions
                   name={f.name}

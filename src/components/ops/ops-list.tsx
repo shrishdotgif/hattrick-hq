@@ -9,6 +9,7 @@ import { groupOf, GROUP_LABEL, OPS_GROUPS, peopleOf, type OpsGroup, type OpsTask
 import { useWorkflow } from "@/components/workflow-provider";
 import type { Profile } from "@/lib/types";
 import { PriorityBars } from "@/components/badges";
+import { TaskRowMenu } from "@/components/duplicate-task";
 import { CategoryChip, DueChip, OpsStatusChip, PeopleStack, type CategoryColors } from "./ops-bits";
 
 type Row = OpsTask & { comment_count: number };
@@ -101,6 +102,7 @@ export function OpsList({ tasks, people, openDone = false, categoryColors }: { t
                       <span className="hidden w-16 justify-end sm:flex">
                         <PeopleStack ids={peopleOf(t)} people={byId} />
                       </span>
+                      <TaskRowMenu kind="ops" id={t.id} title={t.title} />
                     </li>
                   );
                 })}

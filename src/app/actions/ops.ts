@@ -195,3 +195,31 @@ export async function deleteOpsComment(commentId: string): Promise<Result> {
   done();
   return { ok: true };
 }
+
+/**
+ * Makes a fresh copy of an internal task: notes, people, due date, links and checklist (all unticked).
+ * It starts as To do, doesn't repeat (so a repeating task never turns into two series), and has no comments.
+ */
+export async function duplicateOpsTask(taskId: string): Promise<Result> {
+  try {
+    await me();
+    const supabase = await createClient();
+    const { data: src } = await supabase.from("ops_tasks").select("*").eq("id", taskId).maybeSingle();
+    if (!src) return { error: "This task no longer exists" };
+    const t = src as OpsTask;
+    return await createOpsTask({
+      title: `${t.title.slice(0, 290)} (copy)`,
+      notes: t.notes,
+      priority: t.priority,
+      category: t.category,
+      owner_id: t.owner_id,
+      helper_ids: t.helper_ids,
+      reviewer_ids: t.reviewer_ids,
+      due_date: t.due_date,
+      checklist: (t.checklist ?? []).map((i) => ({ text: i.text, done: false })),
+      links: (t.links ?? []).map((l) => ({ name: l.name, url: l.url })),
+    });
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}

@@ -9,6 +9,7 @@ import { OPS_STATUSES, peopleOf, type OpsStatus, type OpsTask } from "@/lib/ops"
 import { useWorkflow } from "@/components/workflow-provider";
 import type { Profile } from "@/lib/types";
 import { PriorityBars } from "@/components/badges";
+import { TaskRowMenu } from "@/components/duplicate-task";
 import { CategoryChip, DueChip, PeopleStack, type CategoryColors } from "./ops-bits";
 
 type Row = OpsTask & { comment_count: number };
@@ -85,9 +86,14 @@ export function OpsBoard({ tasks, people, categoryColors }: { tasks: Row[]; peop
                       onDragEnd={() => setDragId(null)}
                       className={`rounded-xl border border-zinc-200/80 bg-white p-3 shadow-xs transition hover:border-zinc-300 ${dragId === t.id ? "opacity-50" : ""}`}
                     >
-                      <Link href={`/internal/${t.id}`} className="block text-sm font-medium leading-snug text-zinc-900 hover:text-violet-700">
-                        {t.title}
-                      </Link>
+                      <div className="flex items-start gap-1">
+                        <Link href={`/internal/${t.id}`} className="block min-w-0 flex-1 text-sm font-medium leading-snug text-zinc-900 hover:text-violet-700">
+                          {t.title}
+                        </Link>
+                        <span className="-mr-1.5 -mt-1">
+                          <TaskRowMenu kind="ops" id={t.id} title={t.title} />
+                        </span>
+                      </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
                         {t.category && <CategoryChip label={t.category} colors={categoryColors} />}
                         {pm.bars >= 3 && (

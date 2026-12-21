@@ -81,3 +81,40 @@ export async function sendTestPush() {
   }
   return sent ? { ok: true, sent } : { error: "No browser accepted the test. Try turning push off and on again." };
 }
+
+/** For the push check panel: is this browser's push address saved for me, and how many browsers do I have? */
+export async function pushDeviceStatus(endpoint: string | null) {
+  const me = await getMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("push_subscriptions").select("endpoint").eq("user_id", me.id);
+  if (error) return { error: NOT_SET_UP };
+  const list = (data ?? []).map((r) => r.endpoint as string);
+  return { ok: true, savedHere: !!endpoint && list.includes(endpoint), devices: list.length, serverKeys: pushConfigured() };
+}
+
+/** Sends a test push to this browser only, and reports what the push service answered. */
+export async function sendTestPushHere(endpoint: string) {
+  const me = await getMe();
+  const supabase = await createClient();
+  const { data: s } = await supabase
+    .from("push_subscriptions")
+    .select("endpoint,p256dh,auth")
+    .eq("user_id", me.id)
+    .eq("endpoint", endpoint)
+    .maybeSingle();
+  if (!s) return { error: "This browser isn't saved for push on your account. Click “Reset push in this browser”." };
+  if (!pushConfigured()) return { error: "Push keys aren't set up on the server yet" };
+  try {
+    await sendOnePush(s, {
+      title: "Hattrick HQ test",
+      body: "If you can read this, push works in this browser.",
+      url: me.kind === "client" ? "/portal/notifications" : "/notifications",
+      tag: "test",
+    });
+    return { ok: true };
+  } catch (e) {
+    const status = (e as { statusCode?: number }).statusCode;
+    if (status === 404 || status === 410) await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
+    return { error: `The push service refused it (${status ?? "network error"}). Click “Reset push in this browser”.` };
+  }
+}

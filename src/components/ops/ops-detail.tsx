@@ -12,6 +12,7 @@ import { fmtDate, timeAgo } from "@/lib/dates";
 import type { Profile } from "@/lib/types";
 import { Avatar, ClientDot, INTERNAL_COLOR } from "@/components/badges";
 import { PeopleSelect } from "@/components/chip-select";
+import { DuplicateTaskButton } from "@/components/duplicate-task";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role">;
 
@@ -91,6 +92,7 @@ export function OpsDetail({
           {state === "saved" && <span className="text-emerald-600">Saved</span>}
           {state === "error" && <span className="text-rose-600">{error}</span>}
         </span>
+        <DuplicateTaskButton kind="ops" id={task.id} />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
