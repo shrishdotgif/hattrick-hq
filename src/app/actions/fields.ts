@@ -8,6 +8,7 @@ import { requirePerm } from "@/lib/auth";
 // "Set up client fields". The database checks which applies to each row.
 const requireFieldEditor = () => requirePerm("manage_fields", "setup_client_fields");
 import { OPTION_COLORS } from "@/lib/constants";
+import { BUILTIN_FIELDS, WORKFLOW_COLORS } from "@/lib/workflow";
 import type { OptionKind, TaskFieldType } from "@/lib/types";
 
 const KINDS: OptionKind[] = ["platform", "format", "size", "tag", "category", "campaign"];
@@ -192,5 +193,115 @@ export async function copyClientSetup(toClientId: string, fromClientId: string) 
   const supabase = await createClient();
   const { error } = await supabase.rpc("copy_client_field_setup", { from_client: fromClientId, to_client: toClientId });
   if (error) return { error: friendly(error) };
+  return done();
+}
+
+// ---------------------------------------------------------------------------
+// Statuses, priorities and built-in fields (workspace-wide, "Manage workspace task fields")
+// ---------------------------------------------------------------------------
+
+type WorkflowList = "status" | "priority";
+const TABLE = { status: "task_statuses", priority: "task_priorities" } as const;
+const NEEDS_WORKFLOW_MIGRATION =
+  "Editing statuses and priorities needs a one-time database update: run supabase/migrations/0013_editable_statuses.sql in the Supabase SQL Editor.";
+const workflowError = (e: { code?: string; message: string }, list: WorkflowList) =>
+  e.code === "42P01" || e.code === "PGRST205"
+    ? NEEDS_WORKFLOW_MIGRATION
+    : e.code === "23503"
+      ? `Some tasks still use this ${list}. Move them to another ${list} first, or hide it instead.`
+      : e.code === "23505"
+        ? `That ${list} already exists`
+        : e.message;
+const WORKFLOW_COLOR_KEYS = Object.keys(WORKFLOW_COLORS);
+const isList = (l: string): l is WorkflowList => l === "status" || l === "priority";
+
+export async function addWorkflowItem(list: WorkflowList, rawLabel: string, color = "gray") {
+  await requirePerm("manage_fields");
+  if (!isList(list)) return { error: "Unknown list" };
+  const label = clean(rawLabel);
+  if (!label) return { error: "Type a name" };
+  const supabase = await createClient();
+  const { data: all } = await supabase.from(TABLE[list]).select("label,sort");
+  if (all?.some((r) => (r.label as string).toLowerCase() === label.toLowerCase())) return { error: `That ${list} already exists` };
+  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 30) || list;
+  const value = `${slug}_${Math.random().toString(36).slice(2, 7)}`;
+  const sort = Math.max(0, ...(all ?? []).map((r) => (r.sort as number) ?? 0)) + 1;
+  const { error } = await supabase
+    .from(TABLE[list])
+    .insert({ value, label, color: WORKFLOW_COLOR_KEYS.includes(color) ? color : "gray", sort });
+  if (error) return { error: workflowError(error, list) };
+  return done();
+}
+
+export async function updateWorkflowItem(list: WorkflowList, value: string, patch: { label?: string; color?: string; hidden?: boolean }) {
+  await requirePerm("manage_fields");
+  if (!isList(list)) return { error: "Unknown list" };
+  const out: Record<string, unknown> = {};
+  if (patch.label !== undefined) {
+    out.label = clean(patch.label);
+    if (!out.label) return { error: "Type a name" };
+  }
+  if (patch.color !== undefined) {
+    if (!WORKFLOW_COLOR_KEYS.includes(patch.color)) return { error: "Unknown colour" };
+    out.color = patch.color;
+  }
+  if (patch.hidden !== undefined) out.hidden = !!patch.hidden;
+  if (!Object.keys(out).length) return { ok: true as const };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from(TABLE[list]).update(out).eq("value", value).select("value");
+  if (error) return { error: workflowError(error, list) };
+  if (!data?.length) return { error: NOT_ALLOWED };
+  return done();
+}
+
+/** Saves a new order: the values, top first. */
+export async function reorderWorkflow(list: WorkflowList, values: string[]) {
+  await requirePerm("manage_fields");
+  if (!isList(list)) return { error: "Unknown list" };
+  const supabase = await createClient();
+  for (const [i, value] of values.entries()) {
+    const { error } = await supabase.from(TABLE[list]).update({ sort: i + 1 }).eq("value", value);
+    if (error) return { error: workflowError(error, list) };
+  }
+  return done();
+}
+
+/** Removes a status or priority you added. The database refuses while tasks still use it. */
+export async function deleteWorkflowItem(list: WorkflowList, value: string) {
+  await requirePerm("manage_fields");
+  if (!isList(list)) return { error: "Unknown list" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from(TABLE[list]).delete().eq("value", value).select("value");
+  if (error) return { error: workflowError(error, list) };
+  if (!data?.length) return { error: NOT_ALLOWED };
+  return done();
+}
+
+/** Renames a built-in field (blank puts the original name back) and turns optional ones on or off on every board. */
+export async function updateBuiltinField(key: string, patch: { label?: string; hidden?: boolean }) {
+  const me = await requirePerm("manage_fields");
+  const field = BUILTIN_FIELDS.find((f) => f.key === key);
+  if (!field) return { error: "Unknown field" };
+  const supabase = await createClient();
+  const { data: row, error: readError } = await supabase.from("workspace_field_setup").select("labels,hidden_builtins").maybeSingle();
+  if (readError) return { error: workflowError(readError, "status") };
+  const labels = { ...((row?.labels as Record<string, string> | null) ?? {}) };
+  let hidden = [...((row?.hidden_builtins as string[] | null) ?? [])];
+  if (patch.label !== undefined) {
+    const label = clean(patch.label);
+    if (!label || label === field.label) delete labels[key];
+    else labels[key] = label;
+  }
+  if (patch.hidden !== undefined) {
+    if (!field.optional) return { error: `${field.label} is always on` };
+    hidden = patch.hidden ? [...new Set([...hidden, key])] : hidden.filter((k) => k !== key);
+  }
+  const { data, error } = await supabase
+    .from("workspace_field_setup")
+    .update({ labels, hidden_builtins: hidden, updated_at: new Date().toISOString(), updated_by: me.id })
+    .eq("id", true)
+    .select("id");
+  if (error) return { error: workflowError(error, "status") };
+  if (!data?.length) return { error: NOT_ALLOWED };
   return done();
 }

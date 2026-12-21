@@ -9,7 +9,7 @@ import {
 import { CalendarDays, ChevronLeft, ChevronRight, GripVertical, Lock } from "lucide-react";
 import { moveTaskDate } from "@/app/actions/tasks";
 import { updateOpsTask } from "@/app/actions/ops";
-import { statusMeta } from "@/lib/constants";
+import { useWorkflow } from "./workflow-provider";
 import { DATE_FIELDS } from "@/lib/calendar";
 import { EmptyState } from "./empty-state";
 import { ClientMark } from "./badges";
@@ -45,6 +45,7 @@ export function Calendar({
   showClient?: boolean;
   fields?: string[];
 }) {
+  const { statusMeta } = useWorkflow();
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();

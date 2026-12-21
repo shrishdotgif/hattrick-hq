@@ -12,7 +12,8 @@ export type OpsTask = {
   title: string;
   notes: string | null;
   status: OpsStatus;
-  priority: "low" | "medium" | "high" | "urgent";
+  /** A value from the admin-edited priority list (urgent, high, medium, low built in). */
+  priority: string;
   category: string | null;
   owner_id: string | null;
   helper_ids: string[];
@@ -107,7 +108,8 @@ export function sortOps(a: OpsTask, b: OpsTask) {
     if (!b.due_date) return -1;
     return a.due_date < b.due_date ? -1 : 1;
   }
-  if (RANK[a.priority] !== RANK[b.priority]) return RANK[a.priority] - RANK[b.priority];
+  const ra = RANK[a.priority] ?? 2, rb = RANK[b.priority] ?? 2;
+  if (ra !== rb) return ra - rb;
   return a.created_at < b.created_at ? 1 : -1;
 }
 

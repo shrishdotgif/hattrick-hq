@@ -3,6 +3,7 @@ import { addDays, format } from "date-fns";
 import { createClient } from "@/lib/supabase/server";
 import type { Client, Profile, Task } from "@/lib/types";
 import { FINISHED_STATUSES } from "@/lib/constants";
+import { getWorkflowHelpers } from "@/lib/workflow-data";
 import { fetchOpsDue } from "@/lib/ops-data";
 
 export type TaskRow = Task & {
@@ -95,8 +96,8 @@ export async function fetchTasks(f: TaskFilters, meId: string, extra?: { clientV
   if (error) throw new Error(error.message);
   let rows = (data ?? []) as unknown as TaskRow[];
   if (f.sort === "priority") {
-    const rank: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
-    rows = [...rows].sort((a, b) => rank[a.priority] - rank[b.priority]);
+    const wf = await getWorkflowHelpers();
+    rows = [...rows].sort((a, b) => wf.priorityRank(a.priority) - wf.priorityRank(b.priority));
   }
   return rows;
 }

@@ -5,10 +5,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Search, X } from "lucide-react";
 import type { Profile } from "@/lib/types";
-import { PRIORITIES } from "@/lib/constants";
+import { useWorkflow } from "@/components/workflow-provider";
 
 /** Views, "mine", categories and filters for the tracker. Everything lives in the URL. */
 export function OpsToolbar({ categories, people }: { categories: string[]; people: Pick<Profile, "id" | "full_name" | "email">[] }) {
+  const wf = useWorkflow();
   const sp = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -80,7 +81,7 @@ export function OpsToolbar({ categories, people }: { categories: string[]; peopl
         <select value={sp.get("priority") ?? ""} onChange={(e) => set({ priority: e.target.value })} className="input !w-auto" aria-label="Priority">
           <option value="">Any priority</option>
           <option value="urgent,high">Urgent + high</option>
-          {PRIORITIES.map((p) => (
+          {wf.prioritiesFor().map((p) => (
             <option key={p.value} value={p.value}>
               {p.label}
             </option>

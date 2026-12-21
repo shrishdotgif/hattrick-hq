@@ -14,7 +14,6 @@ import type { Profile } from "@/lib/types";
 
 type Result = { ok: true; id?: string } | { error: string };
 
-const PRIORITIES = ["low", "medium", "high", "urgent"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 
@@ -33,7 +32,8 @@ function clean(patch: Record<string, unknown>) {
   if ("title" in patch) out.title = str(patch.title, 300);
   if ("notes" in patch) out.notes = str(patch.notes, 20000) || null;
   if ("status" in patch && OPS_STATUSES.some((s) => s.value === patch.status)) out.status = patch.status as OpsTask["status"];
-  if ("priority" in patch && PRIORITIES.includes(String(patch.priority))) out.priority = patch.priority as OpsTask["priority"];
+  // Priorities are admin-edited; the database only accepts ones on its list.
+  if ("priority" in patch && /^[a-z0-9_]{1,60}$/.test(String(patch.priority))) out.priority = patch.priority as OpsTask["priority"];
   if ("category" in patch) out.category = str(patch.category, 80) || null;
   if ("owner_id" in patch) out.owner_id = UUID_RE.test(String(patch.owner_id ?? "")) ? String(patch.owner_id) : null;
   if ("helper_ids" in patch && Array.isArray(patch.helper_ids))

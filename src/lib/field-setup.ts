@@ -21,9 +21,11 @@ export function resolveSetup(
   options: TaskOption[],
   fields: TaskField[],
   setups: ClientFieldSetup[],
+  /** Built-in fields turned off on every board (Task fields). */
+  workspaceHidden: string[] = [],
 ) {
   const setup = clientId ? setups.find((s) => s.client_id === clientId) : undefined;
-  const hiddenB = new Set(setup?.hidden_builtins ?? []);
+  const hiddenB = new Set([...(setup?.hidden_builtins ?? []), ...workspaceHidden]);
   const hiddenO = new Set(setup?.hidden_options ?? []);
   const hiddenF = new Set(setup?.hidden_fields ?? []);
   const forClient = (cid: string | null | undefined) => !cid || cid === clientId;

@@ -10,6 +10,7 @@ import type { MyOpsTask } from "@/lib/ops-data";
 import { PrioritySelect, StatusSelect } from "./status-select";
 import { EmptyState } from "./empty-state";
 import { getMe, getTeam } from "@/lib/auth";
+import { getWorkflowHelpers } from "@/lib/workflow-data";
 
 function Meta({ t, showClient }: { t: TaskRow; showClient: boolean }) {
   const bits = [!showClient && t.internal ? t.category : null, t.campaign, t.content_type, (t.platforms ?? []).join(" + ")].filter(Boolean);
@@ -62,7 +63,7 @@ export async function TaskTable({
   compact?: boolean;
   empty?: React.ReactNode;
 }) {
-  const [me, team, options] = await Promise.all([getMe(), getTeam(), ops.length ? getTaskOptions() : Promise.resolve([])]);
+  const [me, team, options, wf] = await Promise.all([getMe(), getTeam(), ops.length ? getTaskOptions() : Promise.resolve([]), getWorkflowHelpers()]);
   const categoryColors = Object.fromEntries(options.filter((o) => o.kind === "category").map((o) => [o.label, o.color]));
   const byId = new Map(team.map((p) => [p.id, p]));
   const canSignOff = me.role ? me.role.approve_status : true;
@@ -158,11 +159,11 @@ export async function TaskTable({
             <tr>
               <th>Task</th>
               {showClient && <th>Client</th>}
-              {!compact && <th>Assigned to</th>}
-              <th>Priority</th>
-              <th>Status</th>
-              <th>Deadline</th>
-              {!compact && <th>Publish</th>}
+              {!compact && <th>{wf.label("assignees", "Assigned to")}</th>}
+              <th>{wf.label("priority", "Priority")}</th>
+              <th>{wf.label("status", "Status")}</th>
+              <th>{wf.label("deadline", "Deadline")}</th>
+              {!compact && <th>{wf.label("publish_date", "Publish")}</th>}
             </tr>
           </thead>
           <tbody>
