@@ -2,6 +2,13 @@ import { notFound } from "next/navigation";
 import { requireTeam, getTeam } from "@/lib/auth";
 import { loadAsset, loadTask, mergePeople } from "@/lib/task-data";
 import { AssetReview } from "@/components/asset-review";
+import { pageMeta, taskTitle, assetTitle } from "@/lib/page-meta";
+
+export async function generateMetadata({ params }: PageProps<"/tasks/[id]/assets/[assetId]">) {
+  const { id, assetId } = await params;
+  const [task, asset] = await Promise.all([taskTitle(id), assetTitle(assetId)]);
+  return pageMeta(asset && task ? `${asset} · ${task}` : asset ?? task, "Review");
+}
 
 export default async function TeamAssetPage({ params, searchParams }: PageProps<"/tasks/[id]/assets/[assetId]">) {
   const me = await requireTeam();

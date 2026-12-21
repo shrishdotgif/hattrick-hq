@@ -9,6 +9,12 @@ import { optionLabels } from "@/lib/field-setup";
 import { TaskTable } from "@/components/task-table";
 import { canSeeInternal } from "@/lib/permissions";
 import { fetchMyOpsTasks } from "@/lib/ops-data";
+import { pageMeta } from "@/lib/page-meta";
+
+export async function generateMetadata({ searchParams }: PageProps<"/tasks">) {
+  const { assignee } = await searchParams;
+  return pageMeta(assignee === "me" ? "My tasks" : "All tasks", "Tasks");
+}
 
 export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const f = readFilters(await searchParams);

@@ -13,6 +13,11 @@ import { OpsToolbar } from "@/components/ops/ops-toolbar";
 import { OpsQuickAdd } from "@/components/ops/ops-quick-add";
 import { OpsList } from "@/components/ops/ops-list";
 import { OpsBoard } from "@/components/ops/ops-board";
+import { pageMeta } from "@/lib/page-meta";
+
+export async function generateMetadata() {
+  return pageMeta("Internal & ops", "Internal & ops");
+}
 
 /** Internal & ops: the agency's own to-dos (admin, finance, hiring…). Never shown to clients. */
 export default async function InternalPage({ searchParams }: PageProps<"/internal">) {

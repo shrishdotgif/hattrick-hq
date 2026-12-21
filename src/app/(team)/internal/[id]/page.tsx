@@ -5,6 +5,12 @@ import { canSeeInternal } from "@/lib/permissions";
 import { fetchOpsTask, getOpsPeople } from "@/lib/ops-data";
 import { OpsDetail } from "@/components/ops/ops-detail";
 import { OpsComments } from "@/components/ops/ops-comments";
+import { pageMeta, opsTaskTitle } from "@/lib/page-meta";
+
+export async function generateMetadata({ params }: PageProps<"/internal/[id]">) {
+  const { id } = await params;
+  return pageMeta(await opsTaskTitle(id), "Internal task");
+}
 
 export default async function OpsTaskPage({ params }: PageProps<"/internal/[id]">) {
   const { id } = await params;
