@@ -9,6 +9,7 @@ import {
 } from "@/app/actions/vault";
 import { diagnoseUpload } from "@/app/actions/assets";
 import type { VaultFile, VaultFolder } from "@/lib/types";
+import { droppedFiles, type DroppedFile } from "@/lib/dropped-files";
 import { BLOCKED, putWithProgress } from "./asset-uploader";
 import { DownloadIcon, Preview, ext, fmtSize, previewKind } from "./task-files";
 import { EmptyState } from "./empty-state";
@@ -141,13 +142,32 @@ export function ClientVault({
     });
   }
 
-  async function upload(list: File[]) {
+  async function upload(list: DroppedFile[]) {
     if (!canEdit || !list.length) return;
     setError(null);
-    setProgress(list.map((f) => ({ name: f.name, p: 0 })));
-    const target = current;
-    for (const [i, file] of list.entries()) {
+    setProgress(list.map((d) => ({ name: d.dir ? `${d.dir}/${d.file.name}` : d.file.name, p: 0 })));
+    const base = current;
+    // A dropped folder keeps its shape: "Shoot/Day 1" becomes those folders here, reusing
+    // any that already exist with the same name.
+    const made = new Map<string, string | null>([["", base]]);
+    async function folderFor(dir: string): Promise<string | null> {
+      if (made.has(dir)) return made.get(dir)!;
+      const cut = dir.lastIndexOf("/");
+      const parentId = await folderFor(cut < 0 ? "" : dir.slice(0, cut));
+      const name = dir.slice(cut + 1);
+      const existing = folders.find((f) => f.parent_id === parentId && f.name === name);
+      let id = existing?.id ?? null;
+      if (!id) {
+        const r = await createVaultFolder({ clientId, parentId, name });
+        if ("error" in r) throw new Error(r.error);
+        id = r.id;
+      }
+      made.set(dir, id);
+      return id;
+    }
+    for (const [i, { file, dir }] of list.entries()) {
       try {
+        const target = await folderFor(dir);
         const res = await requestVaultUpload({ clientId, filename: file.name, size: file.size });
         if ("error" in res) throw new Error(res.error);
         try {
@@ -184,7 +204,11 @@ export function ClientVault({
         if (!canEdit) return;
         e.preventDefault();
         setDrag(false);
-        upload([...e.dataTransfer.files]);
+        const hadFiles = e.dataTransfer.types.includes("Files");
+        droppedFiles(e.dataTransfer).then((list) => {
+          if (list.length) upload(list);
+          else if (hadFiles) setError("That folder is empty.");
+        });
       }}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-4 py-3 sm:px-5">
@@ -228,7 +252,7 @@ export function ClientVault({
               onChange={(e) => {
                 const list = [...(e.target.files ?? [])];
                 e.target.value = "";
-                upload(list);
+                upload(list.map((file) => ({ file, dir: "" })));
               }}
             />
           </div>
@@ -237,8 +261,8 @@ export function ClientVault({
 
       {(progress.length > 0 || error) && (
         <div className="space-y-2 border-b border-zinc-100 px-5 py-3">
-          {progress.map((p) => (
-            <div key={p.name}>
+          {progress.map((p, i) => (
+            <div key={i}>
               <div className="flex justify-between text-xs text-zinc-600">
                 <span className="truncate">Uploading {p.name}</span>
                 <span>{Math.round(p.p * 100)}%</span>
