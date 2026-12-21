@@ -211,14 +211,17 @@ export async function duplicateTask(id: string): Promise<{ ok: true; id: string 
     if (error) return { error: error.message };
 
     // Links and vault files point at things that already exist, so the copy can share them.
-    const [{ data: links }, { data: vault }] = await Promise.all([
+    const [{ data: links }, { data: vault }, { data: vaultFolders }] = await Promise.all([
       supabase.from("task_files").select("name,url").eq("task_id", id).eq("kind", "link"),
       supabase.from("task_vault_links").select("file_id,section").eq("task_id", id),
+      supabase.from("task_vault_folder_links").select("folder_id,section").eq("task_id", id),
     ]);
     if (links?.length)
       await supabase.from("task_files").insert(links.map((l) => ({ ...l, task_id: copy.id, kind: "link", created_by: me.id })));
     if (vault?.length)
       await supabase.from("task_vault_links").insert(vault.map((v) => ({ ...v, task_id: copy.id, created_by: me.id })));
+    if (vaultFolders?.length)
+      await supabase.from("task_vault_folder_links").insert(vaultFolders.map((v) => ({ ...v, task_id: copy.id, created_by: me.id })));
 
     await emailAssignees(copy.id, (row.assignee_ids as string[] | null) ?? [], me);
     await emailAssignees(copy.id, (row.reviewer_ids as string[] | null) ?? [], me, "reviewer");
