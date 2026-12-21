@@ -8,7 +8,8 @@ import { fmtTimecode } from "@/lib/dates";
 import { CommentItem, Composer } from "./comment-thread";
 import { AssetStatusChip } from "./asset-grid";
 import { AssetUploader } from "./asset-uploader";
-import { ArrowLeft, Check, Pause, Pencil, Play, StepBack, StepForward, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Download, Pause, Pencil, Play, StepBack, StepForward, Trash2 } from "lucide-react";
+import { PageStrip, PdfPage, usePdf } from "./pdf-viewer";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role" | "kind">;
 type Point = { x: number; y: number };
@@ -49,6 +50,7 @@ export function AssetReview({
 }) {
   const router = useRouter();
   const isVideo = asset.kind === "video";
+  const isDoc = asset.kind === "document";
   const fps = Number(version.fps) || 30;
   const src = `/api/media/${version.id}`;
 
@@ -70,6 +72,38 @@ export function AssetReview({
   const [showResolved, setShowResolved] = useState(false);
   const drawing = useRef<Stroke | null>(null);
 
+  // ---- PDF pages ----
+  const pdf = usePdf(isDoc ? src : "");
+  const doc = isDoc ? pdf.doc : null;
+  const pageCount = doc?.numPages ?? version.page_count ?? 0;
+  const [pageRaw, setPageRaw] = useState(1);
+  // A new version can have fewer pages.
+  const page = Math.max(1, Math.min(pageRaw, pageCount || pageRaw));
+  const [zoom, setZoom] = useState(1);
+  const [attachPage, setAttachPage] = useState(true);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 600, h: 600 });
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || !isDoc) return;
+    // Desktop: fit the page into the grey box. Phones: the box grows to the page, which may be
+    // up to about two thirds of the screen tall, so wide slides don't sit in a tall empty box.
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const measure = () =>
+      setBox({
+        w: Math.max(120, el.clientWidth - 32),
+        h: Math.max(160, wide.matches ? el.clientHeight - 32 : window.innerHeight * 0.66 - 32),
+      });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [isDoc]);
+
   const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
   const frame = Math.floor(time * fps + 1e-3);
 
@@ -77,7 +111,10 @@ export function AssetReview({
   const tabComments = versionComments.filter((c) => c.visibility === tab);
   const roots = tabComments
     .filter((c) => !c.parent_id && (showResolved || !c.resolved))
-    .sort((a, b) => (a.timecode ?? -1) - (b.timecode ?? -1) || a.created_at.localeCompare(b.created_at));
+    .sort(
+      (a, b) =>
+        (isDoc ? (a.page ?? 0) - (b.page ?? 0) : 0) || (a.timecode ?? -1) - (b.timecode ?? -1) || a.created_at.localeCompare(b.created_at),
+    );
   const replies = (id: string) => tabComments.filter((c) => c.parent_id === id);
   const active = versionComments.find((c) => c.id === activeId) ?? null;
   const mentionable = people.filter((p) => p.id !== me.id && (tab === "client" || p.kind === "team"));
@@ -142,6 +179,33 @@ export function AssetReview({
     setStrokes([]);
     setDrawMode(false);
   }
+
+  function goToPage(n: number) {
+    const target = Math.min(Math.max(1, n), Math.max(1, pageCount));
+    if (target === page) return;
+    clearDraft();
+    setActiveId(null);
+    setPageRaw(target);
+  }
+
+  // keyboard for PDFs: arrows / page keys flip pages
+  useEffect(() => {
+    if (!isDoc) return;
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement;
+      if (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.tagName === "SELECT" || t.isContentEditable) return;
+      if (!boxRef.current?.checkVisibility()) return;
+      if (e.key === "ArrowRight" || e.key === "PageDown") {
+        e.preventDefault();
+        goToPage(page + 1);
+      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+        e.preventDefault();
+        goToPage(page - 1);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   // keyboard: space play/pause, arrows step a frame (shift = 1 second)
   useEffect(() => {
@@ -233,6 +297,7 @@ export function AssetReview({
   function focusComment(c: Comment) {
     clearDraft();
     setActiveId(c.id);
+    if (isDoc && c.page) setPageRaw(Math.min(c.page, Math.max(1, pageCount)));
     if (isVideo && c.timecode != null) {
       const f = c.frame ?? Math.floor(Number(c.timecode) * fps);
       seekFrame(f);
@@ -240,7 +305,9 @@ export function AssetReview({
   }
 
   const getAnnotation = () => {
-    const out: Partial<{ timecode: number; frame: number; pos_x: number; pos_y: number; drawing: Stroke[] }> = {};
+    const out: Partial<{ timecode: number; frame: number; page: number; pos_x: number; pos_y: number; drawing: Stroke[] }> = {};
+    // A pin or drawing is always on the page it was made on.
+    if (isDoc && (attachPage || pin || strokes.length)) out.page = page;
     if (isVideo && attachFrame) {
       out.timecode = Math.round(time * 1000) / 1000;
       out.frame = frame;
@@ -254,6 +321,8 @@ export function AssetReview({
   };
 
   const markers = versionComments.filter((c) => !c.parent_id && c.timecode != null && c.visibility === tab);
+  const pageCounts: Record<number, number> = {};
+  for (const c of roots) if (c.page) pageCounts[c.page] = (pageCounts[c.page] ?? 0) + 1;
 
   return (
     <div className="flex flex-col gap-4 lg:h-[calc(100vh-5rem)] lg:flex-row">
@@ -281,16 +350,62 @@ export function AssetReview({
               </option>
             ))}
           </select>
+          {isDoc && (
+            <span className="text-xs text-zinc-500">
+              <span className="mr-1 rounded bg-rose-600 px-1 py-0.5 text-[10px] font-bold text-white">PDF</span>
+              {pageCount ? `${pageCount} ${pageCount === 1 ? "page" : "pages"}` : ""}
+            </span>
+          )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            {isDoc && (
+              <a href={`${src}?download=1`} className="btn-secondary btn-sm" download>
+                <Download className="h-3.5 w-3.5" /> Download
+              </a>
+            )}
             <StatusButtons asset={asset} isTeam={isTeam} preview={preview} canApprove={!isTeam || canApprove} />
             {isTeam && canUpload && <AssetUploader taskId={taskId} assetId={asset.id} label="Upload new version" compact />}
             {isTeam && canUpload && <DeleteAsset assetId={asset.id} backHref={backHref} />}
           </div>
         </div>
 
-        <div className="relative flex min-h-[50vh] flex-1 items-center justify-center overflow-hidden rounded-2xl bg-zinc-950 bg-[radial-gradient(circle_at_center,rgb(39_39_42)_0%,rgb(9_9_11)_70%)] p-4 shadow-card ring-1 ring-black/10 lg:min-h-0">
-          <div ref={stageRef} className="relative inline-block max-h-full max-w-full leading-[0]">
-            {isVideo ? (
+        <div className={isDoc ? "flex min-h-0 flex-1 gap-3" : "contents"}>
+        {isDoc && doc && (
+          <div className="card hidden w-[150px] shrink-0 overflow-hidden lg:flex">
+            <PageStrip doc={doc} page={page} onPick={goToPage} counts={pageCounts} vertical />
+          </div>
+        )}
+        <div
+          ref={boxRef}
+          className={
+            isDoc
+              ? `relative flex min-h-40 min-w-0 flex-1 rounded-2xl bg-zinc-200/70 p-4 shadow-card ring-1 ring-black/5 lg:min-h-0 ${zoom > 1 ? "overflow-auto" : "items-center justify-center overflow-hidden"}`
+              : "relative flex min-h-[50vh] flex-1 items-center justify-center overflow-hidden rounded-2xl bg-zinc-950 bg-[radial-gradient(circle_at_center,rgb(39_39_42)_0%,rgb(9_9_11)_70%)] p-4 shadow-card ring-1 ring-black/10 lg:min-h-0"
+          }
+        >
+          {isDoc && !doc && (
+            <div className="m-auto max-w-xs text-center text-sm text-zinc-600">
+              {pdf.error ? (
+                <>
+                  <p className="font-semibold text-zinc-800">Couldn&apos;t show this PDF here</p>
+                  <p className="mt-1 text-zinc-500">Download it to review. Comments and approval still work.</p>
+                  <a href={`${src}?download=1`} className="btn-secondary btn-sm mt-3" download>
+                    <Download className="h-3.5 w-3.5" /> Download
+                  </a>
+                </>
+              ) : (
+                <span className="inline-flex items-center gap-2 text-zinc-500">
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600" /> Opening PDF…
+                </span>
+              )}
+            </div>
+          )}
+          <div
+            ref={stageRef}
+            className={`relative leading-[0] ${isDoc ? `${doc ? "" : "hidden"} m-auto shrink-0 shadow-[0_10px_30px_-8px_rgb(16_24_40/0.35)]` : "inline-block max-h-full max-w-full"}`}
+          >
+            {isDoc ? (
+              doc && <PdfPage key={version.id} doc={doc} page={page} box={box} zoom={zoom} />
+            ) : isVideo ? (
               <video
                 ref={videoRef}
                 key={version.id}
@@ -312,11 +427,11 @@ export function AssetReview({
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
-              title={drawMode ? "Draw on the frame" : "Click to pin a comment here"}
+              title={drawMode ? `Draw on the ${isDoc ? "page" : "frame"}` : "Click to pin a comment here"}
             />
             {/* pins of all visible comments (images, or the current frame of a video) */}
             {roots
-              .filter((c) => c.pos_x != null && c.id !== activeId && (!isVideo || c.frame === frame))
+              .filter((c) => c.pos_x != null && c.id !== activeId && (!isVideo || c.frame === frame) && (!isDoc || c.page === page))
               .map((c) => (
                 <button
                   key={c.id}
@@ -335,6 +450,39 @@ export function AssetReview({
             )}
           </div>
         </div>
+        </div>
+
+        {/* PDF page controls (and the page strip on phones) */}
+        {isDoc && (
+          <div className="card mt-3 space-y-2 p-2.5">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+              <button className="btn-secondary !px-2" onClick={() => goToPage(page - 1)} disabled={page <= 1} title="Previous page (←)" aria-label="Previous page">
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="rounded-md bg-zinc-100 px-2 py-1 font-mono text-xs tabular-nums text-zinc-700">
+                Page {page} of {pageCount || "…"}
+              </span>
+              <button className="btn-secondary !px-2" onClick={() => goToPage(page + 1)} disabled={!pageCount || page >= pageCount} title="Next page (→)" aria-label="Next page">
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="input !w-auto !py-1 text-xs" title="Zoom">
+                {[1, 1.5, 2, 3].map((z) => (
+                  <option key={z} value={z}>
+                    {z === 1 ? "Fit" : `${z * 100}%`}
+                  </option>
+                ))}
+              </select>
+              <span className="hidden whitespace-nowrap text-xs text-zinc-400 xl:inline">
+                <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 text-[10px]">← →</kbd> page · click the page to pin
+              </span>
+            </div>
+            {doc && (
+              <div className="lg:hidden">
+                <PageStrip doc={doc} page={page} onPick={goToPage} counts={pageCounts} />
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Video controls */}
         {isVideo && (
@@ -461,12 +609,23 @@ export function AssetReview({
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
           {roots.length === 0 && (
             <p className="m-1 rounded-lg bg-zinc-50 p-3 text-sm leading-relaxed text-zinc-500 ring-1 ring-zinc-200/60 ring-inset">
-              <span className="mb-1 block font-semibold text-zinc-700">No feedback yet</span> {isVideo ? "Pause on a frame, " : ""}click the {isVideo ? "frame" : "image"} to pin a point or draw on it, then
-              write your comment below.
+              <span className="mb-1 block font-semibold text-zinc-700">No feedback yet</span> {isVideo ? "Pause on a frame, " : isDoc ? "Go to a page, " : ""}click the{" "}
+              {isVideo ? "frame" : isDoc ? "page" : "image"} to pin a point or draw on it, then write your comment below.
             </p>
           )}
           {roots.map((c, i) => (
             <div key={c.id}>
+              {isDoc && (i === 0 || (roots[i - 1].page ?? 0) !== (c.page ?? 0)) && (
+                <p className={`px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400 ${i ? "pt-2" : ""}`}>
+                  {c.page ? (
+                    <button onClick={() => goToPage(c.page!)} className="uppercase hover:text-zinc-700">
+                      Page {c.page}
+                    </button>
+                  ) : (
+                    "Whole document"
+                  )}
+                </p>
+              )}
               <CommentItem
                 c={c}
                 author={byId.get(c.author_id)}
@@ -480,6 +639,9 @@ export function AssetReview({
                 extra={
                   <>
                     <span className="grid h-4 min-w-4 place-items-center rounded-full bg-brand-600 px-1 text-[10px] font-semibold text-white">{i + 1}</span>
+                    {isDoc && c.page != null && (
+                      <span className="rounded bg-brand-50 px-1 font-mono text-[10px] text-brand-700">p.{c.page}</span>
+                    )}
                     {c.timecode != null && (
                       <span className="rounded bg-brand-50 px-1 font-mono text-[10px] text-brand-700">
                         {fmtTimecode(Number(c.timecode), fps)} · f{c.frame}
@@ -509,6 +671,12 @@ export function AssetReview({
               <label className="flex cursor-pointer items-center gap-1.5 rounded-md bg-white px-2 py-1 font-medium text-zinc-700 ring-1 ring-zinc-200 ring-inset">
                 <input type="checkbox" checked={attachFrame} onChange={(e) => setAttachFrame(e.target.checked)} />
                 At {fmtTimecode(time, fps)} (frame {frame})
+              </label>
+            )}
+            {isDoc && (
+              <label className="flex cursor-pointer items-center gap-1.5 rounded-md bg-white px-2 py-1 font-medium text-zinc-700 ring-1 ring-zinc-200 ring-inset">
+                <input type="checkbox" checked={attachPage || !!pin || strokes.length > 0} disabled={!!pin || strokes.length > 0} onChange={(e) => setAttachPage(e.target.checked)} />
+                On page {page}
               </label>
             )}
             <button

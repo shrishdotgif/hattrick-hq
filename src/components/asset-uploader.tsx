@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { UploadCloud } from "lucide-react";
 import { diagnoseUpload, finalizeUpload, requestUpload } from "@/app/actions/assets";
 import { droppedFiles } from "@/lib/dropped-files";
+import { isPdf } from "@/lib/pdf";
+
+/** Files that can be a deliverable: images, videos and PDFs. */
+export const isDeliverable = (f: File) => /^(image|video)\//.test(f.type) || isPdf(f);
 
 export const BLOCKED = "Upload failed. Check the storage bucket's CORS settings.";
 
@@ -23,7 +27,7 @@ export function putWithProgress(url: string, file: File, onProgress: (p: number)
 export function AssetUploader({
   taskId,
   assetId,
-  label = "Upload images or videos",
+  label = "Upload images, videos or PDFs",
   compact,
 }: {
   taskId: string;
@@ -44,8 +48,30 @@ export function AssetUploader({
     setProgress(list.map((f) => ({ name: f.name, p: 0 })));
     for (const [i, file] of list.entries()) {
       try {
-        const res = await requestUpload({ taskId, filename: file.name, mime: file.type, size: file.size });
+        const pdf = isPdf(file);
+        const mime = pdf ? "application/pdf" : file.type;
+        const res = await requestUpload({ taskId, filename: file.name, mime, size: file.size });
         if ("error" in res) throw new Error(res.error);
+        // PDFs: count the pages and upload a picture of page 1 for the tile. If this fails
+        // (a damaged or password-protected PDF) the file still uploads, just without a picture.
+        let pageCount: number | null = null;
+        let thumbKey: string | null = null;
+        if (pdf) {
+          try {
+            const { pages, cover } = await (await import("@/lib/pdf")).pdfCover(file);
+            pageCount = pages;
+            if (cover) {
+              const ext = cover.type === "image/webp" ? "webp" : "jpg";
+              const t = await requestUpload({ taskId, filename: `page1.${ext}`, mime: cover.type, size: cover.size });
+              if (!("error" in t)) {
+                await putWithProgress(t.url, new File([cover], `page1.${ext}`), () => {});
+                thumbKey = t.key;
+              }
+            }
+          } catch {
+            // keep going without a cover
+          }
+        }
         try {
           await putWithProgress(res.url, file, (p) =>
             setProgress((prev) => prev.map((x, j) => (j === i ? { ...x, p } : x))),
@@ -60,9 +86,11 @@ export function AssetUploader({
           assetId: assetId ?? null,
           title: file.name.replace(/\.[^.]+$/, ""),
           key: res.key,
-          mime: file.type,
+          mime,
           size: file.size,
           fps,
+          pageCount,
+          thumbKey,
         });
         if ("error" in done) throw new Error(done.error);
       } catch (e) {
@@ -79,7 +107,7 @@ export function AssetUploader({
       <input
         ref={input}
         type="file"
-        accept="image/*,video/*"
+        accept="image/*,video/*,application/pdf,.pdf"
         multiple={!assetId}
         className="hidden"
         onChange={(e) => {
@@ -104,9 +132,10 @@ export function AssetUploader({
             e.preventDefault();
             setDrag(false);
             const dropped = (await droppedFiles(e.dataTransfer)).map((d) => d.file);
-            const files = dropped.filter((f) => /^(image|video)\//.test(f.type));
+            const files = dropped.filter(isDeliverable);
             if (files.length) upload(files);
-            else if (dropped.length) setError("Only images and videos can be uploaded here. Put other files under Files & links.");
+            if (files.length < dropped.length)
+              setError(`${files.length ? "Some files were skipped. " : ""}Only images, videos and PDFs can be deliverables. Put other files under Files & links.`);
           }}
           className={`rounded-xl border-2 border-dashed p-6 text-center text-sm transition ${drag ? "border-brand-400 bg-brand-50/70" : "border-zinc-200 bg-zinc-50/50 hover:border-zinc-300"}`}
         >
@@ -133,7 +162,7 @@ export function AssetUploader({
                 {label}
               </button>
               <p className="mt-2 text-xs text-zinc-500">
-                or drag files here · videos at{" "}
+                or drag files here · PDFs up to 200 MB · videos at{" "}
                 <select value={fps} onChange={(e) => setFps(Number(e.target.value))} className="select rounded-md border border-zinc-200 bg-white py-0.5 pl-1.5 text-xs">
                   {[23.976, 24, 25, 29.97, 30, 50, 59.94, 60].map((f) => (
                     <option key={f} value={f}>

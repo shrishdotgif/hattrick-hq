@@ -344,7 +344,7 @@ export function Composer({
   parentId?: string;
   compact?: boolean;
   assetVersionId?: string;
-  getAnnotation?: () => Partial<{ timecode: number; frame: number; pos_x: number; pos_y: number; drawing: Comment["drawing"] }>;
+  getAnnotation?: () => Partial<{ timecode: number; frame: number; page: number; pos_x: number; pos_y: number; drawing: Comment["drawing"] }>;
   onPosted?: () => void;
   placeholder?: string;
   /** Posting this comment also sends the task back with changes requested (the reviewer's note). */

@@ -33,7 +33,7 @@ export type ReviewItem = {
   /** My latest decision on this task (any round), for the Reviewed tab. */
   myLast: ReviewDecision | null;
   /** Latest version of the first deliverable, for a thumbnail. */
-  thumb: { versionId: string; kind: "image" | "video" } | null;
+  thumb: { versionId: string; kind: "image" | "video" | "document" } | null;
 };
 
 export type ReviewFilters = {

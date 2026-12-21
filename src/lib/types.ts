@@ -132,7 +132,7 @@ export type Asset = {
   id: string;
   task_id: string;
   title: string;
-  kind: "image" | "video";
+  kind: "image" | "video" | "document";
   status: "in_review" | "changes_requested" | "approved";
   created_at: string;
 };
@@ -145,6 +145,9 @@ export type AssetVersion = {
   mime: string;
   size_bytes: number | null;
   fps: number;
+  /** PDFs only. */
+  page_count?: number | null;
+  thumb_key?: string | null;
   created_at: string;
 };
 
@@ -160,6 +163,8 @@ export type Comment = {
   body: string;
   timecode: number | null;
   frame: number | null;
+  /** Page of a PDF deliverable, from 1. */
+  page?: number | null;
   pos_x: number | null;
   pos_y: number | null;
   drawing: Stroke[] | null;
