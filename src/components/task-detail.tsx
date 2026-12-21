@@ -72,7 +72,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
           <StatusSelect taskId={task.id} status={task.status} canSignOff={me.role ? me.role.approve_status : true} internal={task.internal} />
           {me.role?.edit_tasks ? <PrioritySelect taskId={task.id} priority={task.priority} /> : <PriorityBadge priority={task.priority} />}
           {!task.internal && (
-            <div className="ml-auto">
+            <div className="w-full sm:ml-auto sm:w-auto">
               <SendToClientToggle taskId={task.id} visible={task.client_visible} canSend={me.role ? me.role.send_to_client : true} />
             </div>
           )}
