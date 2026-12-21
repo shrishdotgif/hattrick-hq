@@ -25,7 +25,7 @@ export async function loadTask(id: string) {
     supabase.from("task_files").select("*").eq("task_id", id).order("created_at"),
     // Client vault files linked onto the task (team only; empty before the vault migration).
     supabase.from("task_vault_links").select("section, file:client_files(*)").eq("task_id", id).order("created_at"),
-    // Whole vault folders linked onto the task (team only; empty before migration 0013).
+    // Whole vault folders linked onto the task (team only; empty before migration 0014).
     supabase.from("task_vault_folder_links").select("folder_id, section").eq("task_id", id).order("created_at"),
   ]);
   if (!task) return null;

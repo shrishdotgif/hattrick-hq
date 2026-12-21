@@ -225,7 +225,7 @@ export async function linkVaultFiles(input: { taskId: string; fileIds: string[];
 
 const friendlyFolders = (e: { code?: string; message: string }) =>
   e.code === "42P01" || e.code === "PGRST205"
-    ? "Linking whole folders needs a one-time database update: run supabase/migrations/0013_vault_folder_links.sql in the Supabase SQL Editor."
+    ? "Linking whole folders needs a one-time database update: run supabase/migrations/0014_vault_folder_links.sql in the Supabase SQL Editor."
     : friendly(e);
 
 export async function unlinkVaultFolder(input: { taskId: string; folderId: string }) {
