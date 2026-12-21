@@ -6,6 +6,7 @@ import { createTask, deleteTask, setTaskField, updateTask } from "@/app/actions/
 import { useWorkflow } from "./workflow-provider";
 import type { Client, ClientFieldSetup, CustomValue, Profile, Task, TaskField, TaskOption } from "@/lib/types";
 import { resolveSetup } from "@/lib/field-setup";
+import { hasPriority } from "@/lib/constants";
 import { type Role } from "@/lib/permissions";
 import { ChipSelect, PeopleSelect, type ChipOption } from "./chip-select";
 
@@ -200,6 +201,10 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
         </div>
         <div>
           <label className="label">{wf.label("priority", "Priority")}</label>
+          {task && !hasPriority(status) ? (
+            // Signed-off posts drop their priority; the saved value returns if the status moves back.
+            <p className="flex h-[38px] items-center text-sm text-zinc-400">Hidden after sign-off</p>
+          ) : (
           <select
             {...(task
               ? {
@@ -219,6 +224,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
               </option>
             ))}
           </select>
+          )}
         </div>
         <div>
           <label className="label">{wf.label("deadline", "Deadline")}</label>

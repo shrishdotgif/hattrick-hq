@@ -12,6 +12,7 @@ import { AssetUploader } from "@/components/asset-uploader";
 import { InternalTag, ClientTag, PriorityBadge } from "@/components/badges";
 import { PrioritySelect, StatusSelect } from "@/components/status-select";
 import { timeAgo } from "@/lib/dates";
+import { hasPriority } from "@/lib/constants";
 import { canDeleteTask } from "@/lib/permissions";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { DuplicateTaskButton } from "@/components/duplicate-task";
@@ -69,7 +70,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
         <TitleEditor task={task} editable={!!me.role?.edit_tasks} />
         <div className="flex flex-wrap items-center gap-2 px-1">
           <StatusSelect taskId={task.id} status={task.status} canSignOff={me.role ? me.role.approve_status : true} internal={task.internal} />
-          {me.role?.edit_tasks ? <PrioritySelect taskId={task.id} priority={task.priority} /> : <PriorityBadge priority={task.priority} />}
+          {!hasPriority(task.status) ? null : me.role?.edit_tasks ? <PrioritySelect taskId={task.id} priority={task.priority} /> : <PriorityBadge priority={task.priority} />}
           {task.client_visible && (
             <span className="chip bg-amber-50 text-amber-800 ring-amber-600/25">
               <Eye className="h-3 w-3" /> Visible to client

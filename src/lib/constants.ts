@@ -47,6 +47,14 @@ export const DEADLINE_FILTERS = [
 /** Statuses that count as finished (not overdue, not "open"). */
 export const FINISHED_STATUSES = ["approved", "scheduled", "published", "done"];
 
+/**
+ * Priority stops mattering once a post is signed off, so it's hidden (and left out of sorting
+ * and priority filters) while a task is finished. The stored value is kept, so it comes back if
+ * the post moves back, e.g. to Changes requested. Keyed off the built-in status values, which
+ * stay the same when admins rename the labels.
+ */
+export const hasPriority = (status: string) => !FINISHED_STATUSES.includes(status);
+
 // Statuses and priorities are admin-edited: see src/lib/workflow.ts.
 
 export const CLIENT_COLORS = ["#6366f1", "#ec4899", "#f97316", "#10b981", "#0ea5e9", "#a855f7", "#eab308", "#ef4444", "#14b8a6", "#64748b"];

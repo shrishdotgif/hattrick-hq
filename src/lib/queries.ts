@@ -2,7 +2,7 @@ import "server-only";
 import { addDays, format } from "date-fns";
 import { createClient } from "@/lib/supabase/server";
 import type { Client, Profile, Task } from "@/lib/types";
-import { FINISHED_STATUSES } from "@/lib/constants";
+import { FINISHED_STATUSES, hasPriority } from "@/lib/constants";
 import { getWorkflowHelpers } from "@/lib/workflow-data";
 import { fetchOpsDue } from "@/lib/ops-data";
 
@@ -69,7 +69,8 @@ export async function fetchTasks(f: TaskFilters, meId: string, extra?: { clientV
   if (f.platform) q = q.contains("platforms", [f.platform]);
   if (f.tag) q = q.contains("tags", [f.tag]);
   if (f.campaign) q = q.eq("campaign", f.campaign);
-  if (f.priority) q = q.in("priority", f.priority.split(","));
+  // Signed-off posts have no priority, so a priority filter leaves them out.
+  if (f.priority) q = q.in("priority", f.priority.split(",")).not("status", "in", `(${FINISHED_STATUSES.join(",")})`);
   if (!f.status || f.status === "open") q = q.not("status", "in", "(published,done)");
   else if (f.status !== "all") q = q.in("status", f.status.split(","));
   if (f.deadline === "overdue") q = q.lt("deadline", today()).not("status", "in", `(${FINISHED_STATUSES.join(",")})`);
@@ -97,7 +98,9 @@ export async function fetchTasks(f: TaskFilters, meId: string, extra?: { clientV
   let rows = (data ?? []) as unknown as TaskRow[];
   if (f.sort === "priority") {
     const wf = await getWorkflowHelpers();
-    rows = [...rows].sort((a, b) => wf.priorityRank(a.priority) - wf.priorityRank(b.priority));
+    // Signed-off posts have no priority, so they sort after every level (keeping deadline order).
+    const rank = (t: TaskRow) => (hasPriority(t.status) ? wf.priorityRank(t.priority) : wf.allPriorities.length + 1);
+    rows = [...rows].sort((a, b) => rank(a) - rank(b));
   }
   return rows;
 }
