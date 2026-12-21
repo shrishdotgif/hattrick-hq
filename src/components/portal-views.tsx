@@ -69,7 +69,7 @@ export async function PortalHome({
               <Link key={t.id} href={`${homeHref}/posts/${t.id}`} className="card group flex flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-pop">
                 <div className="flex items-start justify-between gap-2">
                   <span className="font-semibold text-zinc-900">{t.title}</span>
-                  <StatusBadge status={t.status} />
+                  <StatusBadge status={t.status} forClient />
                 </div>
                 <div className="mt-1.5 flex items-center gap-1.5 text-xs text-zinc-500">
                   <CalendarClock className="h-3.5 w-3.5 shrink-0" />
@@ -162,7 +162,7 @@ export async function PortalPost({
         <div className="min-w-0 flex-1">
           <h1 className="page-title sm:text-[28px]">{task.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-zinc-500">
-            <StatusBadge status={task.status} />
+            <StatusBadge status={task.status} forClient />
             {(task.platforms?.length > 0 || task.content_type) && (
               <span>{[(task.platforms ?? []).join(" + "), task.content_type].filter(Boolean).join(" · ")}</span>
             )}

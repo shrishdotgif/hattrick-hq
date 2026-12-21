@@ -83,7 +83,7 @@ export function OpsList({ tasks, people, openDone = false, categoryColors }: { t
                         <span className={`min-w-0 truncate text-sm font-medium ${isDone ? "text-zinc-400 line-through" : "text-zinc-900"}`}>{t.title}</span>
                         <span className="flex items-center gap-2.5 text-xs text-zinc-500">
                           {t.category && <CategoryChip label={t.category} colors={categoryColors} />}
-                          {(st === "in_progress" || st === "waiting") && <OpsStatusChip status={st} />}
+                          {(st === "in_progress" || st === "review" || st === "waiting") && <OpsStatusChip status={st} />}
                           {t.comment_count > 0 && (
                             <span className="inline-flex items-center gap-1">
                               <MessageSquare className="h-3.5 w-3.5" /> {t.comment_count}

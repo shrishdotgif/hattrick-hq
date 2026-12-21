@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireTeam, getMyClients, getTeam, displayName } from "@/lib/auth";
+import { requireTeam, getMyClients, getTeam, getReviewerIds, displayName } from "@/lib/auth";
 import { getFieldConfig } from "@/lib/fields";
 import { TaskFiles } from "@/components/task-files";
 import { CaptionCard } from "@/components/caption-card";
@@ -15,6 +15,7 @@ import { timeAgo } from "@/lib/dates";
 import { hasPriority } from "@/lib/constants";
 import { canDeleteTask } from "@/lib/permissions";
 import { CopyLinkButton } from "@/components/copy-link-button";
+import { ReviewSection } from "@/components/review-section";
 import { DuplicateTaskButton } from "@/components/duplicate-task";
 import { SendToClientToggle } from "@/components/send-to-client";
 import { ChevronRight, Eye, History, Images, MessageSquare, SlidersHorizontal } from "lucide-react";
@@ -22,8 +23,8 @@ import { ChevronRight, Eye, History, Images, MessageSquare, SlidersHorizontal } 
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
 export async function TaskDetail({ id, fullPage = false }: { id: string; fullPage?: boolean }) {
   // Everything the pop-up needs is fetched at once rather than in turn.
-  const [me, data, clients, team, { options, fields, setups }] = await Promise.all([
-    requireTeam(), loadTask(id), getMyClients(), getTeam(), getFieldConfig(),
+  const [me, data, clients, team, { options, fields, setups }, reviewerPool] = await Promise.all([
+    requireTeam(), loadTask(id), getMyClients(), getTeam(), getFieldConfig(), getReviewerIds(),
   ]);
   if (!data) notFound();
   const { task, comments, assets, commentCounts, captions, clientPeople, files } = data;
@@ -81,6 +82,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
       </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-5">
+          {!task.internal && <ReviewSection kind="task" task={task} people={team} me={me} />}
           {!task.internal && (
             <CaptionCard
               taskId={task.id}
@@ -122,7 +124,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
             </div>
           </section>
           <TaskFiles taskId={task.id} files={files} vaultFiles={data.vaultFiles} vaultFolders={data.vaultFolders} clientId={task.internal ? null : task.client_id} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} />
-          <section className="card">
+          <section className="card" id="comments">
             <div className="card-header">
               <h2 className="card-title">
                 <MessageSquare /> Comments
@@ -144,6 +146,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
             fields={fields}
             setups={setups}
             perms={me.role}
+            reviewerPool={reviewerPool}
             heading={
               <h2 className="card-title">
                 <SlidersHorizontal /> Details

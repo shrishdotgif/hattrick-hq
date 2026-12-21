@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Bell, Briefcase, CalendarDays, CheckSquare, Home, ListTodo, LogOut, Plus, Settings, Users } from "lucide-react";
+import { Bell, Briefcase, CalendarDays, CheckSquare, Eye, Home, ListTodo, LogOut, Plus, Settings, Users } from "lucide-react";
 import { requireTeam, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
-import { canManageAnything, canSeeInternal } from "@/lib/permissions";
+import { canManageAnything, canReview, canSeeInternal } from "@/lib/permissions";
+import { countMyReviews } from "@/lib/reviews";
 import { NavLink, TabLink } from "@/components/nav-link";
 import { Avatar, ClientMark } from "@/components/badges";
 import { UnreadBadge } from "@/components/unread-badge";
@@ -16,6 +17,8 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
   const [me, clients, unread, branding] = await Promise.all([requireTeam(), getMyClients(), getUnreadCount(), getBranding()]);
   const isAdmin = canManageAnything(me.role);
   const internal = canSeeInternal(me.role);
+  const reviewer = canReview(me.role);
+  const reviews = reviewer ? await countMyReviews(me.id, internal) : 0;
 
   return (
     <div className="flex min-h-screen">
@@ -36,6 +39,16 @@ export default async function TeamLayout({ children, modal }: LayoutProps<"/">) 
             <NavLink href="/tasks?assignee=me">
               <CheckSquare /> My tasks
             </NavLink>
+            {reviewer && (
+              <NavLink href="/review">
+                <Eye /> <span className="flex-1">Review</span>
+                {reviews > 0 && (
+                  <span className="rounded-full bg-violet-600 px-1.5 py-px text-[11px] font-semibold tabular-nums text-white" aria-label={`${reviews} waiting on your review`}>
+                    {reviews}
+                  </span>
+                )}
+              </NavLink>
+            )}
             <NavLink href="/tasks">
               <ListTodo /> All tasks
             </NavLink>
@@ -152,7 +165,7 @@ function MobileTabs({ unread }: { unread: number }) {
         <TabLink href="/" exact label="Home">
           <Home />
         </TabLink>
-        <TabLink href="/tasks" label="Tasks">
+        <TabLink href="/tasks" label="Tasks" alsoActive="/review">
           <ListTodo />
         </TabLink>
         <Link href="/tasks/new" className="flex flex-1 items-center justify-center" aria-label="New task">

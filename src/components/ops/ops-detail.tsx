@@ -36,6 +36,8 @@ export function OpsDetail({
   categoryColors,
   canDelete,
   children,
+  top,
+  reviewerPool,
 }: {
   task: OpsTask;
   people: Person[];
@@ -44,6 +46,10 @@ export function OpsDetail({
   canDelete: boolean;
   /** Comments, rendered below the links. */
   children?: React.ReactNode;
+  /** Shown above the title card (the Review panel). */
+  top?: React.ReactNode;
+  /** People whose role can review; only they are offered as reviewers. */
+  reviewerPool?: string[];
 }) {
   const wf = useWorkflow();
   const router = useRouter();
@@ -97,6 +103,7 @@ export function OpsDetail({
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-5">
+          {top}
           <div className="card space-y-4 p-4 sm:p-5">
             <div className="flex items-start gap-3">
               <button
@@ -162,7 +169,7 @@ export function OpsDetail({
             </Field>
             <Field label="Reviewer">
               <PeopleSelect
-                people={people}
+                people={reviewerPool ? people.filter((p) => reviewerPool.includes(p.id) || (task.reviewer_ids ?? []).includes(p.id)) : people}
                 value={task.reviewer_ids ?? []}
                 onChange={(reviewer_ids) => save({ reviewer_ids })}
                 placeholder="Who checks it"

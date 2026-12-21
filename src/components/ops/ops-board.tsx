@@ -44,7 +44,7 @@ export function OpsBoard({ tasks, people, categoryColors }: { tasks: Row[]; peop
   return (
     <div className="space-y-3">
       {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
         {OPS_STATUSES.map((col) => {
           const rows = tasks.filter((t) => statusOf(t) === col.value);
           return (

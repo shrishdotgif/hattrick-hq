@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireTeam, getTeam } from "@/lib/auth";
 import { loadAsset, loadTask, mergePeople } from "@/lib/task-data";
 import { AssetReview } from "@/components/asset-review";
+import { canReview } from "@/lib/permissions";
 import { pageMeta, taskTitle, assetTitle } from "@/lib/page-meta";
 
 export async function generateMetadata({ params }: PageProps<"/tasks/[id]/assets/[assetId]">) {
@@ -30,7 +31,7 @@ export default async function TeamAssetPage({ params, searchParams }: PageProps<
       backHref={`/tasks/${id}`}
       isTeam
       canUpload={!!me.role?.upload_files}
-      canApprove={!!me.role?.approve_files}
+      canApprove={canReview(me.role)}
     />
   );
 }

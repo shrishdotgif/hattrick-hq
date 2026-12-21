@@ -27,6 +27,7 @@ export type Workflow = {
 export const WORKFLOW_COLORS: Record<string, { chip: string; dot: string; label: string }> = {
   gray: { chip: "bg-zinc-50 text-zinc-700 ring-zinc-500/20", dot: "bg-zinc-400", label: "Grey" },
   blue: { chip: "bg-sky-50 text-sky-700 ring-sky-600/20", dot: "bg-sky-500", label: "Blue" },
+  indigo: { chip: "bg-indigo-50 text-indigo-700 ring-indigo-600/20", dot: "bg-indigo-500", label: "Indigo" },
   violet: { chip: "bg-violet-50 text-violet-700 ring-violet-600/20", dot: "bg-violet-500", label: "Violet" },
   pink: { chip: "bg-pink-50 text-pink-700 ring-pink-600/20", dot: "bg-pink-500", label: "Pink" },
   amber: { chip: "bg-amber-50 text-amber-800 ring-amber-600/25", dot: "bg-amber-500", label: "Amber" },
@@ -49,12 +50,13 @@ export const DEFAULT_STATUSES: WorkflowItem[] = [
   item("todo", "To do", "gray", 1),
   item("in_progress", "In progress", "blue", 2),
   item("internal_review", "Internal review", "violet", 3),
-  item("client_review", "With client", "amber", 4),
-  item("changes_requested", "Changes requested", "red", 5),
-  item("approved", "Approved", "green", 6),
-  item("scheduled", "Scheduled", "teal", 7),
-  item("published", "Published", "dark", 8),
-  item("done", "Done", "green", 9, true),
+  item("internally_approved", "Internally approved", "indigo", 4),
+  item("client_review", "With client", "amber", 5),
+  item("changes_requested", "Changes requested", "red", 6),
+  item("approved", "Client approved", "green", 7),
+  item("scheduled", "Scheduled", "teal", 8),
+  item("published", "Published", "dark", 9),
+  item("done", "Done", "green", 10, true),
 ];
 
 export const DEFAULT_PRIORITIES: WorkflowItem[] = [

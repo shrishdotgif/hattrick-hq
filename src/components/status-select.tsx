@@ -5,7 +5,7 @@ import { setTaskField } from "@/app/actions/tasks";
 import { PriorityBars } from "./workflow-badges";
 import { useWorkflow } from "./workflow-provider";
 
-const SIGN_OFF = new Set(["approved", "scheduled", "published"]);
+const SIGN_OFF = new Set(["internally_approved", "approved", "scheduled", "published"]);
 
 export function StatusSelect({
   taskId,

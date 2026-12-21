@@ -2,12 +2,13 @@
 
 import { useWorkflow } from "./workflow-provider";
 
-export function StatusBadge({ status }: { status: string }) {
+/** forClient: the client portal, where "Client approved" is just "Approved". */
+export function StatusBadge({ status, forClient = false }: { status: string; forClient?: boolean }) {
   const m = useWorkflow().statusMeta(status);
   return (
     <span className={`chip ${m.color}`}>
       <span className={`chip-dot ${m.dot}`} />
-      {m.label}
+      {forClient && status === "approved" && m.label === "Client approved" ? "Approved" : m.label}
     </span>
   );
 }

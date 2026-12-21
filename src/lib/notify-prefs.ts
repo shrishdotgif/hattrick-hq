@@ -19,7 +19,7 @@ export type NotifyPrefs = Partial<Record<NotifyEvent, Partial<Record<NotifyChann
 
 /** Which settings row a notification type belongs to ("asked to review" shares the assignment row). */
 export function eventOf(type: string): NotifyEvent | null {
-  if (type === "review_requested") return "assigned";
+  if (type === "review_requested" || type === "review_ready" || type === "review_decision") return "assigned";
   return NOTIFY_EVENTS.some((e) => e.key === type) ? (type as NotifyEvent) : null;
 }
 

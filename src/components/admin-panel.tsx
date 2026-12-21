@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { roleReviewLoad } from "@/app/actions/reviews";
 import {
   createClientAccount, createRole, deleteInvite, deleteRole, inviteUser, removeUser, renameRole, resendInvite,
   setMembership, setPersonRole, setRolePermission, updateClientAccount, updateInvite,
@@ -329,6 +330,7 @@ function Roles({ roles, people, invites }: { roles: Role[]; people: Profile[]; i
   const [copyFrom, setCopyFrom] = useState(roles.find((r) => r.builtin === "member")?.id ?? roles[0]?.id ?? "");
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState<Role | null>(null);
+  const [reviewOff, setReviewOff] = useState<Role | null>(null);
   const peopleOn = (r: Role) => people.filter((p) => p.kind === "team" && p.role_id === r.id).length;
   const invitesOn = (r: Role) => invites.filter((i) => i.role_id === r.id).length;
 
@@ -440,11 +442,12 @@ function Roles({ roles, people, invites }: { roles: Role[]; people: Profile[]; i
           </thead>
           <tbody>
             {PERMISSION_GROUPS.map((g) => (
-              <PermissionGroup key={g.title} group={g} roles={roles} pending={pending} run={run} />
+              <PermissionGroup key={g.title} group={g} roles={roles} pending={pending} run={run} onReviewOff={setReviewOff} />
             ))}
           </tbody>
         </table>
       </div>
+      {reviewOff && <ReviewOffDialog role={reviewOff} onClose={() => setReviewOff(null)} />}
       {deleting && (
         <DeleteRoleDialog
           role={deleting}
@@ -463,11 +466,14 @@ function PermissionGroup({
   roles,
   pending,
   run,
+  onReviewOff,
 }: {
   group: (typeof PERMISSION_GROUPS)[number];
   roles: Role[];
   pending: boolean;
   run: ReturnType<typeof useAction>["run"];
+  /** Turning reviewing off asks first: it takes people off tasks they review. */
+  onReviewOff: (r: Role) => void;
 }) {
   return (
     <>
@@ -493,7 +499,11 @@ function PermissionGroup({
                     aria-label={label}
                     checked={!!r[row.key]}
                     disabled={locked || pending}
-                    onChange={(e) => run(() => setRolePermission(r.id, row.key, e.target.checked))}
+                    onChange={(e) =>
+                      row.key === "review_tasks" && !e.target.checked
+                        ? onReviewOff(r)
+                        : run(() => setRolePermission(r.id, row.key, e.target.checked))
+                    }
                     className="h-[18px] w-[18px] cursor-pointer accent-brand-600 disabled:cursor-default"
                   />
                 )}
@@ -537,6 +547,65 @@ function LockIcon() {
       <rect x="5" y="11" width="14" height="10" rx="2" />
       <path d="M8 11V7a4 4 0 0 1 8 0v4" />
     </svg>
+  );
+}
+
+function ReviewOffDialog({ role, onClose }: { role: Role; onClose: () => void }) {
+  const { pending, error, run } = useAction();
+  const [tasks, setTasks] = useState<{ title: string; others: number }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    roleReviewLoad(role.id).then((r) => live && setTasks(r.tasks));
+    return () => {
+      live = false;
+    };
+  }, [role.id]);
+  const orphaned = (tasks ?? []).filter((t) => t.others === 0).length;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4 backdrop-blur-[2px]" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="review-off-title"
+        className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-pop ring-1 ring-zinc-900/5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id="review-off-title" className="text-lg font-semibold">Turn off reviewing for {role.name}?</h2>
+        {tasks === null ? (
+          <p className="text-sm text-zinc-500">Checking which tasks they review…</p>
+        ) : tasks.length === 0 ? (
+          <p className="text-sm leading-relaxed text-zinc-600">
+            Nobody on this role is reviewing an open task. They won&apos;t be offered as reviewers from now on.
+          </p>
+        ) : (
+          <>
+            <p className="text-sm leading-relaxed text-zinc-600">
+              People on this role review <b>{tasks.length} open {tasks.length === 1 ? "task" : "tasks"}</b>. They come off as reviewers; other reviewers stay.
+              {orphaned > 0 && ` ${orphaned === 1 ? "1 task is" : `${orphaned} tasks are`} left with no reviewer and will show under Needs a reviewer.`}
+            </p>
+            <ul className="max-h-48 space-y-1 overflow-auto rounded-lg bg-zinc-50 p-3 text-xs text-zinc-600">
+              {tasks.map((t, i) => (
+                <li key={i} className="flex gap-1.5">
+                  <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                  {t.others === 0 ? (
+                    <span className="shrink-0 font-medium text-amber-700">no reviewer left</span>
+                  ) : (
+                    <span className="shrink-0 text-zinc-400">{t.others} other {t.others === 1 ? "reviewer" : "reviewers"}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {error && <p className="text-sm text-rose-600">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button disabled={pending || tasks === null} className="btn" onClick={() => run(() => setRolePermission(role.id, "review_tasks", false), onClose)}>
+            Turn off
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

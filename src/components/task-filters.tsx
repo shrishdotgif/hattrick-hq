@@ -76,14 +76,22 @@ export function TaskFilters({
       )}
       {!hide.includes("assignee") && (
         <select className={sel("assignee")} value={sp.get("assignee") ?? ""} onChange={(e) => set("assignee", e.target.value)}>
-          <option value="">Anyone</option>
-          <option value="me">Assigned to me</option>
-          <option value="none">Unassigned</option>
-          {team.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.full_name || p.email}
-            </option>
-          ))}
+          <optgroup label="Doing the work">
+            <option value="">Anyone</option>
+            <option value="me">Assigned to me</option>
+            <option value="none">Unassigned</option>
+          </optgroup>
+          <optgroup label="Reviewing">
+            <option value="review-me">Assigned to me for review</option>
+            <option value="review-none">Needs a reviewer</option>
+          </optgroup>
+          <optgroup label="People">
+            {team.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.full_name || p.email}
+              </option>
+            ))}
+          </optgroup>
         </select>
       )}
       <select className={sel("role")} value={sp.get("role") ?? ""} onChange={(e) => set("role", e.target.value)}>

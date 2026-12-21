@@ -23,6 +23,10 @@ function words(n: Notification, who: string, task: string): Omit<Toast, "id"> {
       return { title: `${who} assigned you ${task}`, body: "" };
     case "review_requested":
       return { title: `${who} asked you to review ${task}`, body: "" };
+    case "review_ready":
+      return { title: `${task} is ready for your review`, body: `Sent by ${who}` };
+    case "review_decision":
+      return { title: n.message || `${who} reviewed ${task}`, body: `From ${who}` };
     case "client_comment":
       return { title: `${who} commented on ${task}`, body };
     case "client_decision":

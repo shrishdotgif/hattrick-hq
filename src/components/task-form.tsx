@@ -12,7 +12,7 @@ import { ChipSelect, PeopleSelect, type ChipOption } from "./chip-select";
 import { SaveIndicator } from "./save-indicator";
 import { useAutoSave, type SaveResult } from "@/lib/use-auto-save";
 
-const SIGN_OFF = new Set(["approved", "scheduled", "published"]);
+const SIGN_OFF = new Set(["internally_approved", "approved", "scheduled", "published"]);
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role">;
 
@@ -31,6 +31,8 @@ type Props = {
   setups?: ClientFieldSetup[];
   /** The signed-in person's role; fields it doesn't allow are locked. */
   perms?: Role | null;
+  /** People whose role can review; only they are offered as reviewers. */
+  reviewerPool?: string[];
   /** On an existing task, the card header's title; the form adds its Saving / Saved note beside it. */
   heading?: ReactNode;
 };
@@ -51,7 +53,7 @@ function readForm(form: HTMLFormElement) {
   return { fd, values: out };
 }
 
-export function TaskForm({ task, clients, team, defaultClientId, canDelete, options = [], fields = [], setups = [], perms, heading }: Props) {
+export function TaskForm({ task, clients, team, defaultClientId, canDelete, options = [], fields = [], setups = [], perms, heading, reviewerPool }: Props) {
   // Editing an existing task needs "Edit task details"; a new task only needs "Create tasks".
   const lock = !!task && perms ? !perms.edit_tasks : false;
   const canSignOff = perms ? perms.approve_status : true;
@@ -326,7 +328,15 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
         {show("reviewers") && (
         <div className="col-span-2">
           <label className="label">{wf.label("reviewers", "Reviewers")}</label>
-          <PeopleSelect name="reviewer_ids" people={team} value={reviewers} onChange={touch(setReviewers)} disabled={lock} placeholder="Who signs off internally" />
+          <PeopleSelect
+            name="reviewer_ids"
+            people={reviewerPool ? team.filter((p) => reviewerPool.includes(p.id) || reviewers.includes(p.id)) : team}
+            value={reviewers}
+            onChange={touch(setReviewers)}
+            disabled={lock}
+            placeholder="Who signs off internally"
+          />
+          {reviewerPool && <p className="mt-1 text-xs text-zinc-500">Only people whose role can review are listed.</p>}
         </div>
         )}
         {!internal && show("live_url") && (
