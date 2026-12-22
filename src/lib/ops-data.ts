@@ -81,8 +81,8 @@ export async function getOpsPeople() {
  * (a client, platform, tag, campaign, job role or content status) leave the tracker out.
  * Empty before the migration has run.
  */
-export async function fetchMyOpsTasks(meId: string, f: Pick<TaskFilters, "client" | "platform" | "tag" | "campaign" | "role" | "status" | "deadline" | "priority" | "q" | "category"> = {}) {
-  if ((f.client && f.client !== "internal") || f.platform || f.tag || f.campaign || f.role) return [];
+export async function fetchMyOpsTasks(meId: string, f: Pick<TaskFilters, "client" | "platform" | "tag" | "campaign" | "role" | "status" | "deadline" | "priority" | "stage" | "q" | "category"> = {}) {
+  if ((f.client && f.client !== "internal") || f.platform || f.tag || f.campaign || f.role || f.stage) return [];
   if (f.status && f.status !== "open" && f.status !== "all") return [];
   const supabase = await createClient();
   const today = format(new Date(), "yyyy-MM-dd");

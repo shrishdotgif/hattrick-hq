@@ -42,6 +42,8 @@ export type Task = {
   description: string | null;
   status: string;
   priority: string;
+  /** The creative step it is at (Concept, Copy…), apart from status. Missing until the 0020 migration has run. */
+  stage?: string | null;
   /** First of assignee_ids; kept for older code. */
   assignee_id: string | null;
   assignee_ids: string[];
@@ -91,9 +93,9 @@ export type TaskField = {
   client_id?: string | null;
 };
 
-export type OptionKind = "platform" | "format" | "size" | "tag" | "category" | "campaign";
+export type OptionKind = "platform" | "format" | "size" | "tag" | "category" | "campaign" | "stage";
 
-/** One entry of a pick-list admins manage (platforms, formats, sizes, tags). */
+/** One entry of a pick-list admins manage (platforms, formats, stages, sizes, tags). */
 export type TaskOption = {
   id: string;
   kind: OptionKind;
@@ -110,6 +112,8 @@ export type ClientFieldSetup = {
   hidden_builtins: string[];
   hidden_options: string[];
   hidden_fields: string[];
+  /** This client's stages in order, by option id. Missing until the 0020 migration has run. */
+  stage_order?: string[];
 };
 
 /** Client files, attachments and links on a task. Team only. */

@@ -123,6 +123,7 @@ export type WorkflowHelpers = ReturnType<typeof workflowHelpers>;
 export const BUILTIN_FIELDS: { key: string; label: string; optional?: boolean }[] = [
   { key: "assignees", label: "Assigned to" },
   { key: "status", label: "Status" },
+  { key: "stage", label: "Stage", optional: true },
   { key: "priority", label: "Priority" },
   { key: "deadline", label: "Deadline" },
   { key: "publish_date", label: "Publish date" },

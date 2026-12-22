@@ -63,9 +63,10 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   ]);
   // Filters list only what this client uses.
   const setup = resolveSetup(id, options, fields, setups, (await getWorkflow()).hiddenBuiltins);
-  const labels = (kind: "platform" | "tag" | "campaign") => setup.options(kind).map((o) => o.label);
+  const labels = (kind: "platform" | "tag" | "campaign" | "stage") => setup.options(kind).map((o) => o.label);
   const platforms = setup.shows("platforms") ? labels("platform") : [];
   const tags = setup.shows("tags") ? labels("tag") : [];
+  const stages = setup.shows("stage") ? labels("stage") : [];
   const campaigns = setup.shows("campaign") ? labels("campaign") : [];
   if (!client) notFound();
   const members = (memberRows ?? []).map((r) => r.profile as unknown as Profile).filter(Boolean);
@@ -131,7 +132,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     body = (
       <div className="space-y-4">
         <Suspense>
-          <TaskFilters clients={[]} team={team} roles={roles} platforms={platforms} tags={tags} campaigns={campaigns} hide={["client"]} />
+          <TaskFilters clients={[]} total={tasks.length} stages={stages} team={team} roles={roles} platforms={platforms} tags={tags} campaigns={campaigns} hide={["client"]} />
         </Suspense>
         <TaskTable tasks={tasks} showClient={false} />
       </div>

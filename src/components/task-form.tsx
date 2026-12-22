@@ -5,7 +5,7 @@ import { Send, Trash2 } from "lucide-react";
 import { createTask, deleteTask, setTaskField, updateTask } from "@/app/actions/tasks";
 import { useWorkflow } from "./workflow-provider";
 import type { Client, ClientFieldSetup, CustomValue, Profile, Task, TaskField, TaskOption } from "@/lib/types";
-import { resolveSetup } from "@/lib/field-setup";
+import { resolveSetup, stagesFor } from "@/lib/field-setup";
 import { hasPriority } from "@/lib/constants";
 import { type Role } from "@/lib/permissions";
 import { ChipSelect, PeopleSelect, type ChipOption } from "./chip-select";
@@ -73,30 +73,34 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
   const [sizes, setSizes] = useState<string[]>(task?.sizes ?? []);
   const [tags, setTags] = useState<string[]>(task?.tags ?? []);
   const [custom, setCustom] = useState<Record<string, CustomValue>>(task?.custom ?? {});
-  // On an existing task, status and priority save the moment they change (like the tracker),
+  // On an existing task, status, stage and priority save the moment they change (like the tracker),
   // and follow the saved task when it changes elsewhere (the header chips or a list).
   const [status, setStatus] = useState(task?.status ?? "todo");
   const [priority, setPriority] = useState(task?.priority ?? "medium");
-  const [seen, setSeen] = useState({ status: task?.status, priority: task?.priority });
-  if (task && (task.status !== seen.status || task.priority !== seen.priority)) {
-    setSeen({ status: task.status, priority: task.priority });
+  const [stage, setStage] = useState(task?.stage ?? "");
+  const [seen, setSeen] = useState({ status: task?.status, priority: task?.priority, stage: task?.stage });
+  if (task && (task.status !== seen.status || task.priority !== seen.priority || task.stage !== seen.stage)) {
+    setSeen({ status: task.status, priority: task.priority, stage: task.stage });
     setStatus(task.status);
     setPriority(task.priority);
+    setStage(task.stage ?? "");
   }
   const [quickPending, startQuick] = useTransition();
   const [quickNote, setQuickNote] = useState<string | null>(null);
-  function quickSave(field: "status" | "priority", value: string, undo: string) {
+  function quickSave(field: "status" | "priority" | "stage", value: string, undo: string) {
     if (!task) return;
     setError(null);
-    (field === "status" ? setStatus : setPriority)(value);
+    const set = { status: setStatus, priority: setPriority, stage: setStage }[field];
+    set(value);
     startQuick(async () => {
       const r = await setTaskField(task.id, field, value);
       if (r && "error" in r && r.error) {
-        (field === "status" ? setStatus : setPriority)(undo);
+        set(undo);
         setError(r.error);
       } else {
-        const label = field === "status" ? wf.statusMeta(value).label : wf.priorityMeta(value).label;
-        setQuickNote(`${field === "status" ? "Status" : "Priority"} set to ${label}`);
+        const label = field === "status" ? wf.statusMeta(value).label : field === "priority" ? wf.priorityMeta(value).label : value;
+        const name = { status: "Status", priority: "Priority", stage: wf.label("stage", "Stage") }[field];
+        setQuickNote(label ? `${name} set to ${label}` : `${name} cleared`);
         setTimeout(() => setQuickNote(null), 2000);
       }
     });
@@ -146,6 +150,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
   const setup = resolveSetup(internal ? null : clientId, options, fields, setups, wf.raw.hiddenBuiltins);
   const show = setup.shows;
   const optionsOf = (kind: TaskOption["kind"]) => asChips(setup.options(kind));
+  const stages = internal ? null : stagesFor(setup, task?.stage);
   const formats = optionsOf("format");
   const currentFormat = task?.content_type;
   if (currentFormat && !formats.some((f) => f.value === currentFormat)) formats.push({ value: currentFormat, label: currentFormat });
@@ -257,6 +262,34 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
             ))}
           </select>
         </div>
+        {stages && (
+        <div>
+          <label className="label" htmlFor="task-stage">{wf.label("stage", "Stage")}</label>
+          {task && !hasPriority(status) ? (
+            <p className="flex h-[38px] items-center text-sm text-zinc-400">Hidden after sign-off</p>
+          ) : (
+          <select
+            id="task-stage"
+            {...(task
+              ? {
+                  value: stage,
+                  disabled: quickPending,
+                  onChange: (e: React.ChangeEvent<HTMLSelectElement>) => {
+                    e.stopPropagation();
+                    quickSave("stage", e.target.value, stage);
+                  },
+                }
+              : { key: clientId, name: "stage", defaultValue: "" })}
+            className="input"
+          >
+            <option value="">—</option>
+            {stages.map((s) => (
+              <option key={s.label}>{s.label}</option>
+            ))}
+          </select>
+          )}
+        </div>
+        )}
         <div>
           <label className="label">{wf.label("priority", "Priority")}</label>
           {task && !hasPriority(status) ? (
@@ -290,7 +323,7 @@ export function TaskForm({ task, clients, team, defaultClientId, canDelete, opti
         </div>
         {!internal && (
           <>
-        <div>
+        <div className={stages ? "col-span-2" : ""}>
           <label className="label">{wf.label("publish_date", "Publish date")}</label>
           <input type="date" name="publish_date" disabled={lock} defaultValue={task?.publish_date ?? ""} className="input" />
         </div>
