@@ -12,7 +12,7 @@ export type AssetWithLatest = Asset & { latest: AssetVersion | null; versions: n
 export async function loadTask(id: string) {
   const supabase = await createClient();
   // One round of requests: the client's people come embedded with the task.
-  const [{ data: task }, { data: comments }, { data: assets }, { data: captions }, { data: files }, { data: vaultLinks }, { data: folderLinks }] = await Promise.all([
+  const [{ data: task }, { data: comments }, { data: assets }, { data: captions }, { data: files }, { data: vaultLinks }, { data: folderLinks }, { data: filed }] = await Promise.all([
     supabase
       .from("tasks")
       .select(`${TASK_SELECT}, team_client:clients(client_members(profile:profiles(id,full_name,email,avatar_url,kind,job_role,app_role)))`)
@@ -27,6 +27,8 @@ export async function loadTask(id: string) {
     supabase.from("task_vault_links").select("section, file:client_files(*)").eq("task_id", id).order("created_at"),
     // Whole vault folders linked onto the task (team only; empty before migration 0014).
     supabase.from("task_vault_folder_links").select("folder_id, section").eq("task_id", id).order("created_at"),
+    // Where its deliverables are filed in the vault, once scheduled (team only; empty before migration 0022).
+    supabase.from("client_folders").select("id, client_id, name, parent_id").eq("auto_task_id", id).maybeSingle(),
   ]);
   if (!task) return null;
   const { team_client, ...taskRow } = task as unknown as TaskRow & {
@@ -57,6 +59,15 @@ export async function loadTask(id: string) {
   }
 
   const clientPeople = members.map((m) => m.profile).filter((p): p is Profile => !!p);
+  let filedFolder: { id: string; path: string } | null = null;
+  if (filed && filed.client_id === t.client_id) {
+    const [{ data: month }, { data: anyFile }] = await Promise.all([
+      supabase.from("client_folders").select("name").eq("id", filed.parent_id ?? filed.id).maybeSingle(),
+      supabase.from("client_files").select("id").eq("folder_id", filed.id).not("auto_asset_id", "is", null).limit(1),
+    ]);
+    // Everything filed may have been deleted or moved out of the folder since.
+    if (anyFile?.length) filedFolder = { id: filed.id, path: filed.parent_id && month ? `${month.name} › ${filed.name}` : filed.name };
+  }
   const vaultFolders = folderLinks?.length && t.client_id ? await loadLinkedFolders(t.client_id, folderLinks) : [];
   return {
     task: t,
@@ -72,6 +83,7 @@ export async function loadTask(id: string) {
       .filter((l) => l.file)
       .map((l) => ({ ...(l.file as unknown as LinkedVaultFile), section: l.section as LinkedVaultFile["section"] })),
     vaultFolders,
+    filedFolder,
   };
 }
 

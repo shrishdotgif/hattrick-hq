@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getMe } from "@/lib/auth";
 import { deliverPush } from "@/lib/push";
 import { headers } from "next/headers";
-import { signUpload, storageConfigured, deleteObject, explainUploadFailure } from "@/lib/storage";
+import { signUpload, storageConfigured, explainUploadFailure } from "@/lib/storage";
+import { deleteUnusedObjects } from "@/lib/stored-files";
 
 const MAX_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB
 const MAX_DOC_BYTES = 200 * 1024 * 1024; // 200 MB for PDFs
@@ -146,10 +147,7 @@ export async function deleteAsset(assetId: string) {
   const { data: versions } = await supabase.from("asset_versions").select("storage_key, thumb_key").eq("asset_id", assetId);
   const { error, count } = await supabase.from("assets").delete({ count: "exact" }).eq("id", assetId);
   if (error) return { error: error.message };
-  if (count && versions) {
-    const keys = versions.flatMap((v) => [v.storage_key, v.thumb_key].filter((k): k is string => !!k));
-    await Promise.allSettled(keys.map((k) => deleteObject(k)));
-  }
+  if (count && versions) await deleteUnusedObjects(versions.flatMap((v) => [v.storage_key, v.thumb_key]));
   revalidatePath("/", "layout");
   return { ok: true };
 }

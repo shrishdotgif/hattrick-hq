@@ -209,8 +209,15 @@ export type VaultFolder = {
   shared?: boolean;
   /** The one "Client uploads" folder in each vault. */
   client_uploads?: boolean;
+  /** A month folder that Scheduled and Published posts are filed in (first day of the month). Missing before the 0022 database update. */
+  auto_month?: string | null;
+  /** The post this folder holds the filed deliverables of. */
+  auto_task_id?: string | null;
   created_at: string;
 };
+
+/** The post a vault folder was filed from. */
+export type FiledPost = { id: string; title: string; status: string; publish_date: string | null };
 
 /** A file or link saved in a client's vault. Clients see what they added and what the team shared (0021). */
 export type VaultFile = {
@@ -228,6 +235,8 @@ export type VaultFile = {
   from_client?: boolean;
   /** The team shared it with the client. */
   shared?: boolean;
+  /** The deliverable this is the latest version of, when it was filed from a post (0022). */
+  auto_asset_id?: string | null;
   created_at: string;
 };
 

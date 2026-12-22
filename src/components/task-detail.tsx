@@ -20,7 +20,7 @@ import { CopyLinkButton } from "@/components/copy-link-button";
 import { ReviewSection } from "@/components/review-section";
 import { DuplicateTaskButton } from "@/components/duplicate-task";
 import { SendToClientToggle } from "@/components/send-to-client";
-import { ChevronRight, Eye, History, Images, MessageSquare, SlidersHorizontal } from "lucide-react";
+import { ChevronRight, Eye, FolderOpen, History, Images, MessageSquare, SlidersHorizontal } from "lucide-react";
 
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
 export async function TaskDetail({ id, fullPage = false }: { id: string; fullPage?: boolean }) {
@@ -124,6 +124,17 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
               </h2>
               <span className="text-xs text-zinc-500">{task.internal ? "For internal review" : "What the client reviews"}</span>
             </div>
+            {data.filedFolder && (
+              <div className="flex items-center gap-2 border-b border-teal-100 bg-teal-50/60 px-5 py-2.5 text-sm text-teal-900">
+                <FolderOpen className="h-4 w-4 shrink-0 text-teal-600" />
+                <span className="min-w-0 flex-1 truncate" title={data.filedFolder.path}>
+                  Saved to Vault in <span className="font-semibold">{data.filedFolder.path}</span>
+                </span>
+                <Link href={`/clients/${task.client_id}?view=files&folder=${data.filedFolder.id}`} className="shrink-0 font-medium text-teal-700 underline-offset-2 hover:underline">
+                  Open folder
+                </Link>
+              </div>
+            )}
             <div className="space-y-4 p-5">
               <AssetGrid assets={assets} hrefBase={`/tasks/${task.id}/assets/`} commentCounts={commentCounts} canDownload />
               {canUpload && <AssetUploader taskId={task.id} />}

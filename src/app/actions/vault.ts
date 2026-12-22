@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getMe } from "@/lib/auth";
 import { deleteObject, signUpload, storageConfigured } from "@/lib/storage";
+import { deleteUnusedObjects } from "@/lib/stored-files";
 import { decryptSecret, encryptSecret, vaultKeyConfigured } from "@/lib/vault-crypto";
 import { cleanUrl, linkName } from "@/lib/web-link";
 import type { VaultFile, VaultFolder } from "@/lib/types";
@@ -169,7 +170,7 @@ export async function deleteVaultFile(id: string) {
   const { error, count } = await supabase.from("client_files").delete({ count: "exact" }).eq("id", id);
   if (error) return { error: friendly(error) };
   if (!count) return { error: "Your role can't delete this" };
-  if (f?.storage_key) await deleteObject(f.storage_key).catch(() => {});
+  await deleteUnusedObjects([f?.storage_key]);
   return done();
 }
 
@@ -196,7 +197,7 @@ export async function deleteVaultFolder(id: string) {
   const { error, count } = await supabase.from("client_folders").delete({ count: "exact" }).eq("id", id);
   if (error) return { error: friendly(error) };
   if (!count) return { error: "Your role can't delete this folder" };
-  await Promise.all(keys.map((k) => deleteObject(k).catch(() => {})));
+  await deleteUnusedObjects(keys);
   return done();
 }
 
