@@ -20,7 +20,7 @@ import { EditClientButton } from "@/components/edit-client-button";
 import { ClientVault } from "@/components/client-vault";
 import { ClientLogins } from "@/components/client-logins";
 import { vaultKeyConfigured } from "@/lib/vault-crypto";
-import type { Client, ClientLogin, Profile, VaultFile, VaultFolder } from "@/lib/types";
+import type { Client, ClientLogin, FiledPost, Profile, VaultFile, VaultFolder } from "@/lib/types";
 import { pageMeta, clientName } from "@/lib/page-meta";
 
 const CLIENT_VIEWS: Record<string, string> = { list: "Tasks", fields: "Fields", files: "Files", logins: "Logins" };
@@ -91,6 +91,10 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       supabase.from("client_folders").select("*").eq("client_id", id).order("name"),
       supabase.from("client_files").select("*").eq("client_id", id).order("name"),
     ]);
+    // The posts behind the auto-filed folders, for their status and publish date.
+    const filedFrom = ((folders ?? []) as VaultFolder[]).some((f) => f.auto_task_id)
+      ? await supabase.from("tasks").select("id,title,status,publish_date").eq("client_id", id).in("status", ["scheduled", "published"])
+      : { data: [] };
     body = e1 || e2 ? (
       <VaultSetupNote />
     ) : (
@@ -99,6 +103,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
         clientId={id}
         folders={(folders ?? []) as VaultFolder[]}
         files={(files ?? []) as VaultFile[]}
+        posts={(filedFrom.data ?? []) as FiledPost[]}
         canEdit={!!me.role?.upload_files}
         canShare={!!me.role?.send_to_client}
         names={Object.fromEntries(members.map((m) => [m.id, displayName(m)]))}

@@ -1,18 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { ChevronRight, Eye, EyeOff, Folder, FolderInput, FolderOpen, FolderPlus, Link2, Lock, MoreHorizontal, Pencil, Search, Trash2, Upload } from "lucide-react";
+import { CalendarCheck, ChevronRight, ExternalLink, Eye, EyeOff, Folder, FolderInput, FolderOpen, FolderPlus, Link2, Lock, MoreHorizontal, Pencil, Search, Trash2, Upload } from "lucide-react";
 import {
   addVaultLink, createVaultFolder, deleteVaultFile, deleteVaultFolder, moveVaultItem, renameVaultItem, requestVaultUpload, saveVaultFile, shareVaultItem,
 } from "@/app/actions/vault";
-import type { VaultFile, VaultFolder } from "@/lib/types";
+import type { FiledPost, VaultFile, VaultFolder } from "@/lib/types";
 import { droppedFiles, type DroppedFile } from "@/lib/dropped-files";
 import { folderMaker, sendFile } from "@/lib/send-files";
 import { fileOpen, openFolders } from "@/lib/vault-share";
 import { DownloadIcon, Preview, ext, fmtSize, previewKind } from "./task-files";
 import { EmptyState } from "./empty-state";
+import { StatusBadge } from "./workflow-badges";
+import { useWorkflow } from "./workflow-provider";
 
 /** "Brand / Logos" for a folder id ("" for the top level). */
 export function folderPath(folders: VaultFolder[], id: string | null) {
@@ -71,6 +74,16 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   );
 }
 
+/** Month folders first, newest month on top. Inside a month, posts by publish date. Everything else by name. */
+function sortFolders(folders: VaultFolder[], posts: Map<string, FiledPost>) {
+  const date = (f: VaultFolder) => (f.auto_task_id && posts.get(f.auto_task_id)?.publish_date) || "9999";
+  return [...folders].sort(
+    (a, b) => (b.auto_month ?? "").localeCompare(a.auto_month ?? "") || date(a).localeCompare(date(b)) || a.name.localeCompare(b.name),
+  );
+}
+
+const shortDate = (d: string) => format(new Date(`${d}T00:00:00`), "d MMM");
+
 type Prompt =
   | { kind: "folder" }
   | { kind: "link" }
@@ -81,6 +94,7 @@ export function ClientVault({
   clientId,
   folders,
   files,
+  posts = [],
   canEdit,
   canShare = false,
   names = {},
@@ -90,6 +104,8 @@ export function ClientVault({
   clientId: string;
   folders: VaultFolder[];
   files: VaultFile[];
+  /** The Scheduled and Published posts that folders were filed from. */
+  posts?: FiledPost[];
   canEdit: boolean;
   /** May share files and folders with the client. */
   canShare?: boolean;
@@ -130,10 +146,16 @@ export function ClientVault({
     return out;
   }, [folders, current]);
 
+  const postById = useMemo(() => new Map(posts.map((p) => [p.id, p])), [posts]);
+  const postOf = (f: VaultFolder | undefined) => (f?.auto_task_id ? postById.get(f.auto_task_id) : undefined);
+  const currentPost = postOf(crumbs.at(-1));
+  const wf = useWorkflow();
+
   const q = query.trim().toLowerCase();
-  const shownFolders = q
-    ? folders.filter((f) => f.name.toLowerCase().includes(q))
-    : folders.filter((f) => f.parent_id === current);
+  const shownFolders = sortFolders(
+    q ? folders.filter((f) => f.name.toLowerCase().includes(q)) : folders.filter((f) => f.parent_id === current),
+    postById,
+  );
   const shownFiles = q
     ? files.filter((f) => f.name.toLowerCase().includes(q) || (f.url ?? "").toLowerCase().includes(q))
     : files.filter((f) => f.folder_id === current);
@@ -264,6 +286,17 @@ export function ClientVault({
         </div>
       )}
 
+      {currentPost && !q && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-100 bg-zinc-50/60 px-4 py-2.5 text-xs text-zinc-600 sm:px-5">
+          <StatusBadge status={currentPost.status} />
+          {currentPost.publish_date && <span className="tabular-nums">{shortDate(currentPost.publish_date)}</span>}
+          <span className="hidden sm:inline">Always the latest version of each deliverable</span>
+          <Link href={`/tasks/${currentPost.id}`} className="ml-auto inline-flex items-center gap-1 font-medium text-brand-700 hover:underline">
+            Open task <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      )}
+
       {shownFolders.length === 0 && shownFiles.length === 0 ? (
         q ? (
           <EmptyState icon={Search} title="Nothing matches" compact>
@@ -281,18 +314,31 @@ export function ClientVault({
           {shownFolders.map((f) => (
             <li key={f.id} className="group flex items-center gap-3 px-4 py-2.5 transition hover:bg-zinc-50 sm:px-5">
               <button type="button" onClick={() => setFolderId(f.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-amber-50 text-amber-600">
-                  <Folder className="h-4 w-4" />
+                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-md ${f.auto_month ? "bg-teal-50 text-teal-600" : "bg-amber-50 text-amber-600"}`}>
+                  {f.auto_month ? <CalendarCheck className="h-4 w-4" /> : <Folder className="h-4 w-4" />}
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-zinc-900">{f.name}</span>
                   <span className="text-xs text-zinc-500">
                     {q && folderPath(folders, f.parent_id) ? `${folderPath(folders, f.parent_id)} · ` : ""}
                     {(f.from_client || f.client_uploads) && <ClientAdded />}
+                    {postOf(f) && (
+                      <span className="sm:hidden">
+                        {wf.statusMeta(postOf(f)!.status).label}
+                        {postOf(f)!.publish_date && ` ${shortDate(postOf(f)!.publish_date!)}`} ·{" "}
+                      </span>
+                    )}
                     {countIn(f.id)} {countIn(f.id) === 1 ? "item" : "items"}
+                    {f.auto_month && " · Scheduled and published posts"}
                   </span>
                 </span>
               </button>
+              {postOf(f) && (
+                <span className="hidden shrink-0 items-center gap-2.5 sm:flex">
+                  {postOf(f)!.publish_date && <span className="text-xs text-zinc-500 tabular-nums">{shortDate(postOf(f)!.publish_date!)}</span>}
+                  <StatusBadge status={postOf(f)!.status} />
+                </span>
+              )}
               {f.shared !== undefined && <Visibility open={open.has(f.id)} />}
               {countIn(f.id) > 0 && (
                 <a href={`/api/files/zip?folder=${f.id}`} download className="icon-btn shrink-0" aria-label={`Download ${f.name} as a zip`} title="Download folder (.zip)">
@@ -310,7 +356,7 @@ export function ClientVault({
                   onMove={canEdit ? () => setPrompt({ kind: "move", type: "folder", id: f.id, name: f.name, current: f.parent_id }) : undefined}
                   onDelete={() => {
                     const n = countIn(f.id);
-                    if (!confirm(n ? `Delete “${f.name}” and everything in it? Files inside are also removed from any tasks they're linked to.` : `Delete the folder “${f.name}”?`)) return;
+                    if (!confirm(n ? `Delete “${f.name}” and everything in it? Files inside are also removed from any tasks they're linked to.${f.auto_month || f.auto_task_id ? " Deliverables stay on their tasks, but won't be filed here again." : ""}` : `Delete the folder “${f.name}”?`)) return;
                     run(() => deleteVaultFolder(f.id));
                   }}
                 />
@@ -355,7 +401,7 @@ export function ClientVault({
                   onRename={canEdit ? () => setPrompt({ kind: "rename", type: "file", id: f.id, name: f.name }) : undefined}
                   onMove={canEdit ? () => setPrompt({ kind: "move", type: "file", id: f.id, name: f.name, current: f.folder_id }) : undefined}
                   onDelete={() => {
-                    if (!confirm(`Delete “${f.name}”? It's also removed from any tasks it's linked to.`)) return;
+                    if (!confirm(`Delete “${f.name}”? It's also removed from any tasks it's linked to.${f.auto_asset_id ? " The deliverable stays on its own task, but won't be filed here again." : ""}`)) return;
                     run(() => deleteVaultFile(f.id));
                   }}
                 />
