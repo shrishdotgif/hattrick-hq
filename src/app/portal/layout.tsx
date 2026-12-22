@@ -55,7 +55,8 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10">{children}</main>
+      {/* --review-chrome: header + this padding, so the review page fits the window. */}
+      <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10 [--review-chrome:8.75rem]">{children}</main>
       <NotificationsLive userId={me.id} prefs={me.notify_prefs ?? null} mutedUntil={me.muted_until ?? null} />
     </div>
   );

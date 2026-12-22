@@ -325,7 +325,11 @@ export function AssetReview({
   for (const c of roots) if (c.page) pageCounts[c.page] = (pageCounts[c.page] ?? 0) + 1;
 
   return (
-    <div className="flex flex-col gap-4 lg:h-[calc(100vh-5rem)] lg:flex-row">
+    // Desktop: fills the window below whatever the layout puts around it (--review-chrome, 5rem on team pages),
+    // with a floor so the file stays a usable size in very short windows; the page scrolls instead.
+    <div
+      className={`flex flex-col gap-4 lg:h-[calc(100dvh-var(--review-chrome,5rem))] lg:flex-row ${isTeam ? "lg:min-h-[36rem] xl:min-h-[30rem]" : "lg:min-h-[30rem]"}`}
+    >
       {/* Viewer */}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -376,12 +380,14 @@ export function AssetReview({
             <PageStrip doc={doc} page={page} onPick={goToPage} counts={pageCounts} vertical />
           </div>
         )}
+        {/* On desktop this box is a size container, so the video or image is limited to the space the title row
+            and controls really leave (100cqh / 100cqw), however many lines they wrap to. */}
         <div
           ref={boxRef}
           className={
             isDoc
               ? `relative flex min-h-40 min-w-0 flex-1 rounded-2xl bg-zinc-200/70 p-4 shadow-card ring-1 ring-black/5 lg:min-h-0 ${zoom > 1 ? "overflow-auto" : "items-center justify-center overflow-hidden"}`
-              : "relative flex min-h-[50vh] flex-1 items-center justify-center overflow-hidden rounded-2xl bg-zinc-950 bg-[radial-gradient(circle_at_center,rgb(39_39_42)_0%,rgb(9_9_11)_70%)] p-4 shadow-card ring-1 ring-black/10 lg:min-h-0"
+              : "relative flex min-h-[50vh] flex-1 items-center justify-center overflow-hidden rounded-2xl bg-zinc-950 bg-[radial-gradient(circle_at_center,rgb(39_39_42)_0%,rgb(9_9_11)_70%)] p-4 shadow-card ring-1 ring-black/10 lg:min-h-0 lg:[container-type:size]"
           }
         >
           {isDoc && !doc && (
@@ -412,7 +418,7 @@ export function AssetReview({
                 ref={videoRef}
                 key={version.id}
                 src={src}
-                className="block max-h-[calc(100vh-14rem)] max-w-full"
+                className="block max-h-[calc(100vh-14rem)] max-w-full lg:max-h-[100cqh] lg:max-w-[100cqw]"
                 playsInline
                 preload="auto"
                 onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
@@ -421,7 +427,7 @@ export function AssetReview({
               />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
-              <img key={version.id} src={src} alt={asset.title} className="block max-h-[calc(100vh-10rem)] max-w-full select-none" draggable={false} />
+              <img key={version.id} src={src} alt={asset.title} className="block max-h-[calc(100vh-10rem)] max-w-full select-none lg:max-h-[100cqh] lg:max-w-[100cqw]" draggable={false} />
             )}
             <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
             <div
@@ -488,7 +494,7 @@ export function AssetReview({
 
         {/* Video controls */}
         {isVideo && (
-          <div className="card mt-3 space-y-3 p-3">
+          <div className="card mt-3 flex flex-col gap-3 p-3">
             <div
               className="relative h-9 cursor-pointer overflow-hidden rounded-lg bg-zinc-100 ring-1 ring-zinc-200/80 ring-inset"
               onPointerDown={(e) => {
@@ -516,11 +522,12 @@ export function AssetReview({
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <button className="btn-secondary !px-2" onClick={() => seekFrame(currentFrame() - 1)} title="Previous frame (←)" aria-label="Previous frame">
+              <button className="btn-secondary !px-2" onClick={() => seekFrame(currentFrame() - 1)} title="Previous frame (←, or Shift ← for 1 sec)" aria-label="Previous frame">
                 <StepBack className="h-4 w-4" />
               </button>
               <button
                 className="btn-dark !w-24 justify-center"
+                title={playing ? "Pause (Space)" : "Play (Space)"}
                 onClick={() => {
                   const v = videoRef.current!;
                   if (v.paused) {
@@ -533,7 +540,7 @@ export function AssetReview({
                 {playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
                 {playing ? "Pause" : "Play"}
               </button>
-              <button className="btn-secondary !px-2" onClick={() => seekFrame(currentFrame() + 1)} title="Next frame (→)" aria-label="Next frame">
+              <button className="btn-secondary !px-2" onClick={() => seekFrame(currentFrame() + 1)} title="Next frame (→, or Shift → for 1 sec)" aria-label="Next frame">
                 <StepForward className="h-4 w-4" />
               </button>
               {(() => {
@@ -566,7 +573,8 @@ export function AssetReview({
                 ))}
               </select>
             </div>
-            <div className="hidden justify-end whitespace-nowrap text-xs text-zinc-400 xl:flex xl:items-center xl:gap-1">
+            {/* Left out in short windows, where the video needs the room; the buttons' tooltips name the keys too. */}
+            <div className="hidden items-center justify-end gap-1 whitespace-nowrap text-xs text-zinc-400 xl:[@media(min-height:50rem)]:flex">
               <span>
                 <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 text-[10px]">Space</kbd> play/pause ·{" "}
                 <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 text-[10px]">← →</kbd> 1 frame ·{" "}
@@ -578,7 +586,7 @@ export function AssetReview({
       </div>
 
       {/* Comments sidebar */}
-      <aside className="card flex max-h-[80vh] w-full shrink-0 flex-col overflow-hidden lg:max-h-none lg:w-96">
+      <aside className="card flex max-h-[80vh] w-full shrink-0 flex-col overflow-hidden lg:max-h-none lg:w-80 xl:w-96">
         {isTeam && (
           <div className="seg m-3 mb-0 flex">
             {(["internal", "client"] as const).map((v) => (
