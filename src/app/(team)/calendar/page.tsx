@@ -1,13 +1,14 @@
 import { Suspense } from "react";
 import { format } from "date-fns";
 import { requireTeam, getMyClients, getTeam, getUserId } from "@/lib/auth";
-import { fetchCalendarTasks } from "@/lib/queries";
-import { canSeeInternal } from "@/lib/permissions";
+import { fetchCalendarDays, fetchCalendarTasks } from "@/lib/queries";
+import { canMarkDays, canSeeDays, canSeeInternal } from "@/lib/permissions";
 import { getTaskOptions } from "@/lib/fields";
 import { optionLabels } from "@/lib/field-setup";
 import { columnFor, monthRange } from "@/lib/calendar";
 import { Calendar } from "@/components/calendar";
 import { CalendarFilters } from "@/components/calendar-filters";
+import { DayKindLegend } from "@/components/calendar-days";
 import { ClientDot, ClientMark, INTERNAL_COLOR } from "@/components/badges";
 import { pageMeta } from "@/lib/page-meta";
 
@@ -23,13 +24,15 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   const field = columnFor(g("date"));
   const me = await requireTeam();
   const internal = canSeeInternal(me.role);
-  const [tasks, clients, team, options] = await Promise.all([
+  const seeDays = canSeeDays(me.role);
+  const [tasks, clients, team, options, days] = await Promise.all([
     fetchCalendarTasks(field.column, from, to, {
       client: g("client"), category: g("category"), assignee: g("assignee"), platform: g("platform"), campaign: g("campaign"), meId, internal,
     }),
     getMyClients(),
     getTeam(),
     getTaskOptions(),
+    seeDays ? fetchCalendarDays(from, to) : [],
   ]);
   const clientIds = new Set(g("client") ? [g("client")!] : clients.map((c) => c.id));
   return (
@@ -48,6 +51,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
                 <ClientDot color={INTERNAL_COLOR} /> Internal &amp; ops (by due date)
               </span>
             )}
+            {seeDays && <DayKindLegend />}
           </div>
         </div>
         <Suspense>
@@ -67,6 +71,8 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
           field={field.value}
           linkBase="/tasks/"
           canDrag
+          days={days}
+          canMarkDays={canMarkDays(me.role)}
           tasks={tasks.map((t) => ({
             id: t.id,
             title: t.title,
