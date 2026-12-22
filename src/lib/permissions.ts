@@ -28,6 +28,10 @@ export type Role = {
   setup_client_fields: boolean;
   /** See and edit client logins (passwords) in each client's vault. */
   view_logins?: boolean;
+  /** See the WFH days and public holidays marked on the main calendar. */
+  see_calendar_days?: boolean;
+  /** Mark, change and remove them (and so see them too). */
+  mark_calendar_days?: boolean;
 };
 
 export type BoolPerm = Exclude<keyof Role, "id" | "name" | "builtin" | "delete_tasks">;
@@ -43,6 +47,13 @@ export const PERMISSION_GROUPS: { title: string; rows: Row[] }[] = [
     rows: [
       { kind: "clients", key: "all_clients", label: "Which clients they see", hint: "Otherwise only the clients they're added to" },
       { kind: "bool", key: "internal_tasks", label: "See and create internal tasks", hint: "Internal & ops work that belongs to no client" },
+    ],
+  },
+  {
+    title: "Calendar",
+    rows: [
+      { kind: "bool", key: "see_calendar_days", label: "See WFH and holidays", hint: "Shown on the main calendar. Clients never see them" },
+      { kind: "bool", key: "mark_calendar_days", label: "Mark WFH and holidays", hint: "Add, change and remove marked days" },
     ],
   },
   {
@@ -98,6 +109,7 @@ export const ROLE_FIELDS = [
   "all_clients", "internal_tasks", "create_tasks", "edit_tasks", "approve_status", "send_to_client", "delete_tasks",
   "upload_files", "review_tasks", "delete_comments", "resolve_comments", "manage_team", "manage_clients",
   "manage_roles", "manage_fields", "setup_client_fields", "view_logins",
+  "see_calendar_days", "mark_calendar_days",
 ] as const;
 
 export const isAdminRole = (r: Pick<Role, "builtin"> | null | undefined) => r?.builtin === "admin";
@@ -180,3 +192,8 @@ export const canSeeInternal = (r: Pick<Role, "internal_tasks"> | null | undefine
 /** Can review and sign off deliverables. Before the 0013 database update, file approval stood in for it. */
 export const canReview = (r: Pick<Role, "review_tasks" | "approve_files"> | null | undefined) =>
   !!r && (r.review_tasks ?? r.approve_files);
+
+/** WFH days and public holidays on the main calendar. Both off until the 0018 database update has added the permissions. */
+export const canMarkDays = (r: Pick<Role, "mark_calendar_days"> | null | undefined) => r?.mark_calendar_days === true;
+export const canSeeDays = (r: Pick<Role, "see_calendar_days" | "mark_calendar_days"> | null | undefined) =>
+  r?.see_calendar_days === true || canMarkDays(r);

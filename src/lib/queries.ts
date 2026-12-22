@@ -5,6 +5,7 @@ import type { Client, Profile, Task } from "@/lib/types";
 import { FINISHED_STATUSES, hasPriority } from "@/lib/constants";
 import { getWorkflowHelpers } from "@/lib/workflow-data";
 import { fetchOpsDue } from "@/lib/ops-data";
+import type { CalendarDay } from "@/lib/calendar-days";
 
 export type TaskRow = Task & {
   client: Pick<Client, "id" | "name" | "color" | "logo_key"> | null;
@@ -164,4 +165,11 @@ export async function fetchCalendarTasks(
         }) as unknown as TaskRow & { calDate: string },
     ),
   ];
+}
+
+/** WFH days and public holidays between two dates. The database returns none to people whose role can't see them. */
+export async function fetchCalendarDays(from: string, to: string): Promise<CalendarDay[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("calendar_days").select("day, kind, note").gte("day", from).lte("day", to).order("day");
+  return (data ?? []) as CalendarDay[];
 }
