@@ -8,6 +8,7 @@ import { sendEmail, siteUrl, escapeHtml } from "@/lib/email";
 import { fmtDate } from "@/lib/dates";
 import { hasPriority } from "@/lib/constants";
 import { deliverPush, wantEmail } from "@/lib/push";
+import { deleteTaskObjects, storageConfigured } from "@/lib/storage";
 import type { Profile } from "@/lib/types";
 
 /** Email people newly added to a task (in-app notifications are created by the database). */
@@ -151,11 +152,32 @@ export async function moveTaskDate(id: string, field: "publish_date" | "deadline
   return { ok: true };
 }
 
+/**
+ * Removes a deleted task's uploads from storage. The task is already gone, so a problem here is
+ * logged rather than shown, and if we can't tell whether the vault uses a file, the files stay.
+ */
+async function removeTaskFiles(taskId: string) {
+  if (!storageConfigured()) return;
+  try {
+    const supabase = await createClient();
+    const { data: inVault, error } = await supabase
+      .from("client_files")
+      .select("storage_key")
+      .like("storage_key", `tasks/${taskId}/%`);
+    if (error) throw new Error(error.message);
+    const failed = await deleteTaskObjects(taskId, new Set(inVault.map((f) => f.storage_key as string)));
+    if (failed) console.error(`Deleted task ${taskId}: ${failed} file(s) could not be removed from storage`);
+  } catch (e) {
+    console.error(`Deleted task ${taskId}: its files could not be removed from storage`, e);
+  }
+}
+
 export async function deleteTask(id: string) {
   const supabase = await createClient();
-  const { error, count } = await supabase.from("tasks").delete({ count: "exact" }).eq("id", id);
+  const { data: deleted, error } = await supabase.from("tasks").delete().eq("id", id).select("id");
   if (error) return { error: error.message };
-  if (!count) return { error: "Your role can't delete this task" };
+  if (!deleted?.length) return { error: "Your role can't delete this task" };
+  await removeTaskFiles(deleted[0].id);
   revalidatePath("/", "layout");
   redirect("/tasks");
 }
