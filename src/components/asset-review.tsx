@@ -357,8 +357,10 @@ export function AssetReview({
             </span>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {isDoc && (
-              <a href={`${src}?download=1`} className="btn-secondary btn-sm" download>
+            {/* The comment layer covers the file, so right-click > Save can't work: this is the only way to save it.
+                Clients get it for PDFs only. */}
+            {(isTeam || isDoc) && (
+              <a href={`${src}?download=1`} className="btn-secondary btn-sm" title={`Download v${version.version}`} download>
                 <Download className="h-3.5 w-3.5" /> Download
               </a>
             )}

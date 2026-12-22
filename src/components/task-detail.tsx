@@ -125,7 +125,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
               <span className="text-xs text-zinc-500">{task.internal ? "For internal review" : "What the client reviews"}</span>
             </div>
             <div className="space-y-4 p-5">
-              <AssetGrid assets={assets} hrefBase={`/tasks/${task.id}/assets/`} commentCounts={commentCounts} />
+              <AssetGrid assets={assets} hrefBase={`/tasks/${task.id}/assets/`} commentCounts={commentCounts} canDownload />
               {canUpload && <AssetUploader taskId={task.id} />}
             </div>
           </section>
