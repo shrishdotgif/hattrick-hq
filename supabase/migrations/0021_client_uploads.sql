@@ -129,7 +129,8 @@ begin
   if tg_op = 'UPDATE' then
     new.from_client := old.from_client;
   else
-    new.from_client := auth.uid() is not null and not public.is_team();
+    -- Files the database adds itself are never a client's, even when a client's action caused them.
+    new.from_client := auth.uid() is not null and not public.in_system_update() and not public.is_team();
     if new.from_client then
       new.shared := false;
       new.created_at := now();
