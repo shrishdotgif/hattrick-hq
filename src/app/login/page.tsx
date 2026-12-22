@@ -2,6 +2,8 @@ import { CalendarDays, MessageSquare, PlayCircle } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { getBranding } from "@/lib/branding";
 import { pageMeta } from "@/lib/page-meta";
+import { isLostSignIn } from "@/lib/sign-in";
+import { ClearError } from "./clear-error";
 import { LoginForm } from "./login-form";
 
 const FEATURES = [
@@ -17,6 +19,9 @@ export async function generateMetadata() {
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const [{ error, next }, branding] = await Promise.all([searchParams, getBranding()]);
   let message = typeof error === "string" ? error : null;
+  // The callback never sends Supabase's technical wording any more, so this is an old
+  // tab or bookmark from a past attempt. Start fresh instead of repeating it.
+  if (message && isLostSignIn(message)) message = null;
   if (message && /invited|Database error/i.test(message)) {
     message = `This email hasn't been invited to ${branding.name} yet. Ask your Hattrick admin for an invite.`;
   }
@@ -54,6 +59,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">Sign in</h2>
           <p className="mb-8 mt-1.5 text-sm text-zinc-500">Tasks, content calendars and creative reviews.</p>
+          <ClearError />
           {message && <div className="mb-5 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 ring-1 ring-rose-600/15 ring-inset">{message}</div>}
           <LoginForm next={typeof next === "string" ? next : undefined} />
         </div>

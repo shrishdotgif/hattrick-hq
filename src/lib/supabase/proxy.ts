@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNext } from "@/lib/sign-in";
 
 // /api/branding serves the workspace logo and tab icon, which the sign-in page shows too.
 const PUBLIC_PATHS = ["/login", "/auth", "/api/branding"];
@@ -81,6 +82,15 @@ export async function updateSession(request: NextRequest) {
     // Remember where they were going (e.g. a shared client link) to send them there after sign-in.
     if (path !== "/") url.searchParams.set("next", path + request.nextUrl.search);
     return NextResponse.redirect(url);
+  }
+
+  // An old sign-in tab opened by someone who is already signed in: take them in.
+  // "no_profile" stays, because the app itself sends them here with that message.
+  if (user && path === "/login" && request.method === "GET" && request.nextUrl.searchParams.get("error") !== "no_profile") {
+    const redirect = NextResponse.redirect(new URL(safeNext(request.nextUrl.searchParams.get("next")), request.url));
+    // Keep a session that was refreshed just above.
+    response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+    return redirect;
   }
   return response;
 }

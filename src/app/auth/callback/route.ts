@@ -1,22 +1,20 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { isLostSignIn, safeNext } from "@/lib/sign-in";
 import { createClient } from "@/lib/supabase/server";
 
-/** Only a path on this site, so the cookie can't send anyone elsewhere. */
-function safeNext(raw: string | undefined) {
-  if (!raw) return "/";
-  let next: string;
+/** Where the person was going when they were asked to sign in. */
+function nextPath(raw: string | undefined) {
   try {
-    next = decodeURIComponent(raw);
+    return safeNext(raw && decodeURIComponent(raw));
   } catch {
     return "/";
   }
-  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
 }
 
 /** Sign-in started somewhere this browser can't see (another address, app or browser). */
 function friendlyError(message: string) {
-  if (/code verifier|PKCE|flow state|auth code/i.test(message)) {
+  if (isLostSignIn(message)) {
     return "Sign-in didn't finish in this browser. Tap Team sign in with Google again and stay in this browser until it's done. If you opened HQ from another app, open it in Safari or Chrome first.";
   }
   return message;
@@ -38,7 +36,7 @@ export async function GET(request: Request) {
     const signedIn = !error || (await supabase.auth.getClaims()).data?.claims?.sub;
     if (signedIn) {
       const jar = await cookies();
-      const next = safeNext(jar.get("hq_next")?.value);
+      const next = nextPath(jar.get("hq_next")?.value);
       jar.delete("hq_next");
       return NextResponse.redirect(`${origin}${next}`);
     }
