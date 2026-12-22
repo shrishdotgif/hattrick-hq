@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CornerUpLeft, Eye, Send } from "lucide-react";
 import { reviewDecide, sendForReview, type ReviewKind } from "@/app/actions/reviews";
-import { startReviewNote } from "./review-request";
 import { Avatar } from "./badges";
 import { timeAgo } from "@/lib/dates";
 import type { Profile } from "@/lib/types";
@@ -17,7 +16,7 @@ const nameOf = (p: Person | undefined) => (p ? p.full_name || p.email.split("@")
 /**
  * The Review panel at the top of a task: who reviews it, where each reviewer stands this round,
  * and (for a reviewer) Approve or Request changes. Both act on one click: feedback usually sits
- * on the deliverable already, so a note on the task is offered after sending back, never required.
+ * on the deliverable already, so sending back never asks for a comment on the task.
  */
 export function ReviewPanel({
   kind,
@@ -49,8 +48,6 @@ export function ReviewPanel({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  // This person just sent the task back from here: confirm it and offer a note.
-  const [sentBack, setSentBack] = useState(false);
   const reviewStatus = kind === "task" ? "internal_review" : "review";
   const inReview = status === reviewStatus;
   const finished = kind === "task" ? ["internally_approved", "client_review", "approved", "scheduled", "published", "done"].includes(status) : status === "done";
@@ -61,15 +58,12 @@ export function ReviewPanel({
 
   if (!reviewers.length && !inReview) return null;
 
-  const run = (fn: () => Promise<{ error?: string } | { ok: boolean }>, sendsBack = false) =>
+  const run = (fn: () => Promise<{ error?: string } | { ok: boolean }>) =>
     start(async () => {
       setError(null);
       const r = await fn();
       if ("error" in r && r.error) setError(r.error);
-      else {
-        setSentBack(sendsBack);
-        router.refresh();
-      }
+      else router.refresh();
     });
 
   return (
@@ -133,7 +127,7 @@ export function ReviewPanel({
             <button
               type="button"
               disabled={pending}
-              onClick={() => run(() => reviewDecide(kind, taskId, "changes_requested"), true)}
+              onClick={() => run(() => reviewDecide(kind, taskId, "changes_requested"))}
               className="btn-secondary"
             >
               <CornerUpLeft className="h-4 w-4" /> Request changes
@@ -153,15 +147,6 @@ export function ReviewPanel({
         )}
         {inReview && amReviewer && !canReview && (
           <p className="text-xs text-zinc-500">Your role can&apos;t review tasks right now.</p>
-        )}
-        {sentBack && !inReview && !finished && (
-          <p role="status" className="text-sm text-zinc-700">
-            Sent back with changes requested.{" "}
-            <button type="button" onClick={() => startReviewNote(taskId)} className="font-medium text-brand-700 hover:underline">
-              Add a note
-            </button>{" "}
-            <span className="text-zinc-500">(optional)</span>
-          </p>
         )}
         {!inReview && !finished && reviewers.length > 0 && (
           <button type="button" disabled={pending} onClick={() => run(() => sendForReview(kind, taskId))} className="btn-secondary">

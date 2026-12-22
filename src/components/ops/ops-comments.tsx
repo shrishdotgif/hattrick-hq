@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { MessageSquare, Trash2 } from "lucide-react";
 import { addOpsComment, deleteOpsComment } from "@/app/actions/ops";
 import { timeAgo } from "@/lib/dates";
@@ -10,7 +10,6 @@ import type { Profile } from "@/lib/types";
 import { Avatar } from "@/components/badges";
 import { MentionInput, encodeMentions } from "@/components/mention-input";
 import { RichBody } from "@/components/rich-body";
-import { useReviewNote } from "@/components/review-request";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role" | "kind">;
 
@@ -33,12 +32,6 @@ export function OpsComments({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const byId = new Map(people.map((p) => [p.id, p]));
-  // "Add a note" in the Review panel puts the cursor here.
-  const noteNonce = useReviewNote(taskId);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (noteNonce) box.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [noteNonce]);
 
   function send() {
     if (!text.trim()) return;
@@ -99,18 +92,14 @@ export function OpsComments({
           })}
         </ul>
       )}
-      <div ref={box}>
-        <MentionInput
-          key={`comment-${noteNonce}`}
-          value={text}
-          onChange={setText}
-          onPick={(p) => setPicked((x) => [...x, p])}
-          people={people.filter((p) => p.id !== meId)}
-          onSubmit={send}
-          autoFocus={noteNonce > 0}
-          placeholder="Write an update… use @ to mention someone"
-        />
-      </div>
+      <MentionInput
+        value={text}
+        onChange={setText}
+        onPick={(p) => setPicked((x) => [...x, p])}
+        people={people.filter((p) => p.id !== meId)}
+        onSubmit={send}
+        placeholder="Write an update… use @ to mention someone"
+      />
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="text-xs text-rose-600">{error}</span>
         <button type="button" onClick={send} disabled={pending || !text.trim()} className="btn btn-sm">

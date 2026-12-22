@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { addComment, deleteComment, editComment, setCommentResolved, toggleReaction } from "@/app/actions/comments";
 import type { Comment, Profile } from "@/lib/types";
 import { timeAgo } from "@/lib/dates";
 import { Avatar } from "./badges";
 import { MentionInput, encodeMentions } from "./mention-input";
 import { RichBody } from "./rich-body";
-import { useReviewNote } from "./review-request";
 import { CornerDownRight, Eye, Lock, MessageSquare, SmilePlus } from "lucide-react";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role" | "kind">;
@@ -48,13 +47,6 @@ export function CommentThread({
   canDeleteOthers?: boolean;
 }) {
   const [tab, setTab] = useState<"internal" | "client">(canChooseVisibility ? defaultVisibility : "client");
-  // "Add a note" in the Review panel: the note goes on the internal board.
-  const noteNonce = useReviewNote(taskId);
-  const [noteSeen, setNoteSeen] = useState(0);
-  if (noteNonce !== noteSeen) {
-    setNoteSeen(noteNonce);
-    if (canChooseVisibility) setTab("internal");
-  }
   const byId = new Map(people.map((p) => [p.id, p]));
   const visible = comments.filter((c) => c.visibility === tab);
   const roots = visible.filter((c) => !c.parent_id);
@@ -108,7 +100,6 @@ export function CommentThread({
             taskId={taskId}
             visibility={tab}
             people={mentionable}
-            focusNonce={noteNonce}
           />
         </div>
       )}
@@ -335,7 +326,6 @@ export function Composer({
   getAnnotation,
   onPosted,
   placeholder,
-  focusNonce = 0,
 }: {
   taskId: string;
   visibility: "internal" | "client";
@@ -346,14 +336,8 @@ export function Composer({
   getAnnotation?: () => Partial<{ timecode: number; frame: number; page: number; pos_x: number; pos_y: number; drawing: Comment["drawing"] }>;
   onPosted?: () => void;
   placeholder?: string;
-  /** Each increase scrolls to this box and puts the cursor in it. */
-  focusNonce?: number;
 }) {
   const [body, setBody] = useState("");
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (focusNonce) box.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [focusNonce]);
   const [picked, setPicked] = useState<{ id: string; name: string }[]>([]);
   const [open, setOpen] = useState(!compact);
   const [error, setError] = useState<string | null>(null);
@@ -390,15 +374,14 @@ export function Composer({
     );
   }
   return (
-    <div className="space-y-2" ref={box}>
+    <div className="space-y-2">
       <MentionInput
-        key={`comment-${focusNonce}`}
         value={body}
         onChange={setBody}
         onPick={(p) => setPicked((x) => [...x, p])}
         people={people}
         onSubmit={submit}
-        autoFocus={compact || focusNonce > 0}
+        autoFocus={compact}
         placeholder={placeholder}
       />
       <div className="flex flex-wrap items-center gap-2">
