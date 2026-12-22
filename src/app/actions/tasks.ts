@@ -46,7 +46,7 @@ async function emailAssignees(taskId: string, ids: string[], me: Profile, as: "a
 }
 
 const FIELDS = [
-  "client_id", "title", "description", "status", "priority", "deadline", "publish_date",
+  "client_id", "title", "description", "status", "stage", "priority", "deadline", "publish_date",
   "content_type", "caption", "campaign", "live_url", "category",
 ] as const;
 
@@ -131,11 +131,12 @@ export async function updateTask(id: string, form: FormData) {
   return { ok: true };
 }
 
-export async function setTaskField(id: string, field: "status" | "priority", value: string | null) {
-  if (field !== "status" && field !== "priority") return { error: "Can't change that field here" };
-  if (!value) return { error: `Pick a ${field}` };
+export async function setTaskField(id: string, field: "status" | "priority" | "stage", value: string | null) {
+  if (field !== "status" && field !== "priority" && field !== "stage") return { error: "Can't change that field here" };
+  // Only stage can be cleared.
+  if (!value && field !== "stage") return { error: `Pick a ${field}` };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("tasks").update({ [field]: value }).eq("id", id).select("id");
+  const { data, error } = await supabase.from("tasks").update({ [field]: value || null }).eq("id", id).select("id");
   if (error) return { error: error.message };
   // A blocked update changes no rows and returns no error, so say so instead of looking saved.
   if (!data?.length) return { error: "This change wasn't saved. You may not have access to this task any more; refresh and try again." };
@@ -204,7 +205,7 @@ export async function clientDecideTask(id: string, decision: "approved" | "chang
   return { ok: true };
 }
 
-/** Columns a duplicate carries over. Status, client visibility, the live link and history start fresh. */
+/** Columns a duplicate carries over. Status, stage, client visibility, the live link and history start fresh. */
 const COPY_FIELDS = [
   "client_id", "internal", "category", "title", "description", "priority", "assignee_ids", "reviewer_ids",
   "deadline", "delivery_date", "publish_date", "shoot_date", "platforms", "content_type", "sizes", "tags",

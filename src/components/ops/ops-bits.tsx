@@ -14,10 +14,10 @@ export function CategoryChip({ label, colors, className = "" }: { label: string;
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url">;
 
-export function OpsStatusChip({ status }: { status: string }) {
+export function OpsStatusChip({ status, className = "" }: { status: string; className?: string }) {
   const m = opsStatusMeta(status);
   return (
-    <span className={`chip ${m.color}`}>
+    <span className={`chip ${m.color} ${className}`}>
       <span className={`chip-dot ${m.dot}`} />
       {m.label}
     </span>

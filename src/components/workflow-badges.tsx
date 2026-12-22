@@ -24,12 +24,13 @@ export function PriorityBars({ bars, className = "" }: { bars: number; className
   );
 }
 
-export function PriorityBadge({ priority }: { priority: string }) {
+/** iconOnly: just the bars, as a small square (phone task cards). */
+export function PriorityBadge({ priority, iconOnly = false }: { priority: string; iconOnly?: boolean }) {
   const m = useWorkflow().priorityMeta(priority);
   return (
-    <span className={`chip ${m.color}`}>
+    <span className={`chip ${m.color} ${iconOnly ? "!h-7 w-7 justify-center !px-0" : ""}`} role={iconOnly ? "img" : undefined} aria-label={iconOnly ? `Priority: ${m.label}` : undefined}>
       <PriorityBars bars={m.bars} />
-      {m.label}
+      {!iconOnly && m.label}
     </span>
   );
 }

@@ -86,7 +86,8 @@ export function FieldsAdmin({ options, fields, clients = [] }: { options: TaskOp
               key={k.value}
               kind={k.value}
               title={k.label}
-              hint={k.hint}
+              hint={client && k.value === "stage" ? `Set the order on ${client.name}'s Fields tab.` : k.hint}
+              fixedOrder={!!client && k.value === "stage"}
               clientId={client?.id ?? null}
               options={scopedOptions.filter((o) => o.kind === k.value)}
               disabled={!migrated}
@@ -101,7 +102,7 @@ export function FieldsAdmin({ options, fields, clients = [] }: { options: TaskOp
 
 const CAMPAIGN_KIND = { value: "campaign" as OptionKind, label: "Campaigns", hint: "Suggested in Campaign on this client's tasks." };
 
-function OptionList({ kind, title, hint, options, disabled, clientId = null }: { kind: OptionKind; title: string; hint: string; options: TaskOption[]; disabled: boolean; clientId?: string | null }) {
+function OptionList({ kind, title, hint, options, disabled, clientId = null, fixedOrder = false }: { kind: OptionKind; title: string; hint: string; options: TaskOption[]; disabled: boolean; clientId?: string | null; /** No arrows: a client orders its stages on its Fields tab. */ fixedOrder?: boolean }) {
   const { pending, error, run } = useRun();
   const [label, setLabel] = useState("");
   return (
@@ -115,8 +116,8 @@ function OptionList({ kind, title, hint, options, disabled, clientId = null }: {
             key={o.id}
             option={o}
             disabled={disabled || pending}
-            onUp={i > 0 ? () => run(() => reorderOptions(move(options, i, -1).map((x) => x.id))) : undefined}
-            onDown={i < options.length - 1 ? () => run(() => reorderOptions(move(options, i, 1).map((x) => x.id))) : undefined}
+            onUp={!fixedOrder && i > 0 ? () => run(() => reorderOptions(move(options, i, -1).map((x) => x.id))) : undefined}
+            onDown={!fixedOrder && i < options.length - 1 ? () => run(() => reorderOptions(move(options, i, 1).map((x) => x.id))) : undefined}
             run={run}
           />
         ))}
@@ -203,7 +204,7 @@ export function OptionRow({
         aria-label={`Rename ${option.label}`}
         className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 py-0.5 text-sm outline-none hover:border-zinc-200 focus:border-brand-400 focus:bg-white"
       />
-      <span className="flex gap-0.5 text-zinc-400 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+      <span className="flex gap-0.5 text-zinc-400 opacity-0 max-md:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100">
         <button type="button" disabled={disabled || !onUp} onClick={onUp} className="rounded px-1 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30" aria-label="Move up">
           ↑
         </button>

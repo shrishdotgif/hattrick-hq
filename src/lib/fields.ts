@@ -11,6 +11,7 @@ const DEFAULTS: Record<OptionKind, string[]> = {
   tag: [],
   category: ["Admin", "Finance", "Hiring", "Tools", "Marketing"],
   campaign: [],
+  stage: [],
 };
 
 /** Pick-lists for task fields, in the order admins set. Built-in lists until the fields migration has run. */
@@ -36,9 +37,12 @@ export const getTaskFields = cache(async (): Promise<TaskField[]> => {
 /** Each customised client's setup (what it turned off). Clients without one use the workspace setup. */
 export const getClientSetups = cache(async (): Promise<ClientFieldSetup[]> => {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("client_field_setup").select("client_id,hidden_builtins,hidden_options,hidden_fields");
-  if (error) return [];
-  return (data ?? []) as ClientFieldSetup[];
+  const columns = "client_id,hidden_builtins,hidden_options,hidden_fields";
+  const { data, error } = await supabase.from("client_field_setup").select(`${columns},stage_order`);
+  if (!error) return (data ?? []) as ClientFieldSetup[];
+  // Before the 0020 migration there is no stage order yet.
+  const { data: plain } = await supabase.from("client_field_setup").select(columns);
+  return (plain ?? []) as ClientFieldSetup[];
 });
 
 /** Options, custom fields and client setups, everything the task form and filters need. */

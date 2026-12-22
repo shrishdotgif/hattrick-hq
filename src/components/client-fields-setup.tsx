@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { GripVertical } from "lucide-react";
 import {
-  addField, addOption, copyClientSetup, deleteField, deleteOption, renameOption, resetClientSetup, setClientShows, updateField,
+  addField, addOption, copyClientSetup, deleteField, deleteOption, renameOption, resetClientSetup, setClientShows, setStageOrder, updateField,
 } from "@/app/actions/fields";
 import { FIELD_TYPES, OPTION_KINDS, optionColor } from "@/lib/constants";
-import { ALWAYS_ON, OPTIONAL_BUILTINS } from "@/lib/field-setup";
+import { ALWAYS_ON, OPTIONAL_BUILTINS, orderStages } from "@/lib/field-setup";
 import { useWorkflow } from "./workflow-provider";
 import { OptionRow } from "./fields-admin";
 import type { ClientFieldSetup, OptionKind, TaskField, TaskFieldType, TaskOption } from "@/lib/types";
@@ -135,7 +136,7 @@ export function ClientFieldsSetup({
                 type="button"
                 className="btn-ghost"
                 disabled={disabled}
-                onClick={() => confirm(`Turn every workspace field and option back on for ${client.name}? Its own options and fields stay.`) && run(() => resetClientSetup(client.id))}
+                onClick={() => confirm(`Turn every workspace field and option back on for ${client.name}? Its own options and fields stay; its stage order goes back to the workspace one.`) && run(() => resetClientSetup(client.id))}
               >
                 Reset to workspace setup
               </button>
@@ -170,7 +171,18 @@ export function ClientFieldsSetup({
           Turn off workspace options {client.name} never uses, or add options just for {client.name}. Admins edit workspace options, and every board&apos;s own options, under Admin › Task fields.
         </p>
         <div className="grid gap-4 md:grid-cols-2">
-          {OPTION_KINDS.filter((k) => k.value !== "category").map((k) => (
+          <StageList
+            client={client}
+            only={only}
+            title={wf.label("stage", "Stage") === "Stage" ? "Stages" : wf.label("stage", "Stage")}
+            stages={orderStages(options.filter((o) => o.kind === "stage"), setup?.stage_order)}
+            hidden={hidden.hidden_options}
+            off={hidden.hidden_builtins.has("stage") || offEverywhere.has("stage")}
+            disabled={disabled}
+            run={run}
+            toggle={(id) => toggle("hidden_options", id)}
+          />
+          {OPTION_KINDS.filter((k) => k.value !== "category" && k.value !== "stage").map((k) => (
             <PickList
               key={k.value}
               kind={k.value}
@@ -189,6 +201,126 @@ export function ClientFieldsSetup({
       </section>
 
       <Campaigns client={client} campaigns={options.filter((o) => o.kind === "campaign")} off={hidden.hidden_builtins.has("campaign")} disabled={disabled} run={run} />
+    </div>
+  );
+}
+
+/** This client's stages in one ordered list: workspace ones to switch on or off, and its own. */
+function StageList({
+  client,
+  only,
+  title,
+  stages,
+  hidden,
+  off,
+  disabled,
+  run,
+  toggle,
+}: {
+  client: { id: string; name: string };
+  only: string;
+  title: string;
+  stages: TaskOption[];
+  hidden: Set<string>;
+  off: boolean;
+  disabled: boolean;
+  run: Run;
+  toggle: (id: string) => (on: boolean) => void;
+}) {
+  const [label, setLabel] = useState("");
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  /** Moves one stage to where another is. */
+  function place(id: string, to: number) {
+    const ids = stages.map((s) => s.id);
+    const from = ids.indexOf(id);
+    if (from < 0 || to < 0 || to >= ids.length || from === to) return;
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    run(() => setStageOrder(client.id, ids));
+  }
+  const arrow = "rounded px-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30";
+  return (
+    <div className={`card min-w-0 p-4 ${off ? "opacity-60" : ""}`}>
+      <h3 className="font-medium">{title}</h3>
+      <p className="text-xs text-zinc-500">
+        {off ? `This field is turned off for ${client.name}.` : "The creative step a task is at, in order. Drag or use the arrows to reorder."}
+      </p>
+      <div className="mt-2 space-y-1">
+        {stages.length === 0 && <p className="text-sm text-zinc-400">None yet.</p>}
+        {stages.map((o, i) => {
+          const up = i > 0 ? () => place(o.id, i - 1) : undefined;
+          const down = i < stages.length - 1 ? () => place(o.id, i + 1) : undefined;
+          return (
+            <div
+              key={o.id}
+              onDragOver={(e) => {
+                if (!dragging) return;
+                e.preventDefault();
+                setOver(o.id);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragging) place(dragging, i);
+                setDragging(null);
+                setOver(null);
+              }}
+              className={`group flex items-center gap-1 rounded-lg ${dragging === o.id ? "opacity-40" : ""} ${over === o.id && dragging !== o.id ? "bg-brand-50 ring-1 ring-brand-200" : ""}`}
+            >
+              <span
+                draggable={!disabled}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", o.id);
+                  setDragging(o.id);
+                }}
+                onDragEnd={() => {
+                  setDragging(null);
+                  setOver(null);
+                }}
+                className={`hidden shrink-0 text-zinc-300 md:block ${disabled ? "" : "cursor-grab hover:text-zinc-500"}`}
+                aria-hidden
+              >
+                <GripVertical className="h-4 w-4" />
+              </span>
+              {o.client_id ? (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <OptionRow option={o} disabled={disabled} run={run} onUp={up} onDown={down} />
+                  </div>
+                  <span className="shrink-0 text-xs text-violet-700 max-md:hidden">{only}</span>
+                </>
+              ) : (
+                <div className="flex min-w-0 flex-1 items-center gap-2 px-1 py-1">
+                  <span className={`chip ${optionColor(o.label, o.color)} ${hidden.has(o.id) ? "line-through opacity-40" : ""}`}>{o.label}</span>
+                  <span className="ml-auto flex gap-0.5 opacity-0 max-md:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100">
+                    <button type="button" disabled={disabled || !up} onClick={up} className={arrow} aria-label={`Move ${o.label} up`}>
+                      ↑
+                    </button>
+                    <button type="button" disabled={disabled || !down} onClick={down} className={arrow} aria-label={`Move ${o.label} down`}>
+                      ↓
+                    </button>
+                  </span>
+                  <Switch on={!hidden.has(o.id)} label={`Use ${o.label}`} disabled={disabled} onChange={toggle(o.id)} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {!disabled && (
+        <form
+          className="mt-3 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => addOption("stage", label, client.id), () => setLabel(""));
+          }}
+        >
+          <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={40} placeholder={`Add for ${client.name}, e.g. Storyboard`} className="input !py-1.5" />
+          <button className="btn !py-1.5" disabled={!label.trim()}>
+            Add
+          </button>
+        </form>
+      )}
     </div>
   );
 }

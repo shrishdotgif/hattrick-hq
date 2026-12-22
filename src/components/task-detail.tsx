@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireTeam, getMyClients, getTeam, getReviewerIds, displayName } from "@/lib/auth";
 import { getFieldConfig } from "@/lib/fields";
+import { resolveSetup, stagesFor } from "@/lib/field-setup";
+import { getWorkflow } from "@/lib/workflow-data";
 import { TaskFiles } from "@/components/task-files";
 import { CaptionCard } from "@/components/caption-card";
 import { loadTask, mergePeople } from "@/lib/task-data";
@@ -10,7 +12,7 @@ import { CommentThread } from "@/components/comment-thread";
 import { AssetGrid } from "@/components/asset-grid";
 import { AssetUploader } from "@/components/asset-uploader";
 import { InternalTag, ClientTag, PriorityBadge } from "@/components/badges";
-import { PrioritySelect, StatusSelect } from "@/components/status-select";
+import { PrioritySelect, StageSelect, StatusSelect } from "@/components/status-select";
 import { timeAgo } from "@/lib/dates";
 import { hasPriority } from "@/lib/constants";
 import { canDeleteTask } from "@/lib/permissions";
@@ -23,14 +25,17 @@ import { ChevronRight, Eye, History, Images, MessageSquare, SlidersHorizontal } 
 /** Task body, shared by the full page and the pop-up. The pop-up has its own Copy link in its header. */
 export async function TaskDetail({ id, fullPage = false }: { id: string; fullPage?: boolean }) {
   // Everything the pop-up needs is fetched at once rather than in turn.
-  const [me, data, clients, team, { options, fields, setups }, reviewerPool] = await Promise.all([
-    requireTeam(), loadTask(id), getMyClients(), getTeam(), getFieldConfig(), getReviewerIds(),
+  const [me, data, clients, team, { options, fields, setups }, reviewerPool, workflow] = await Promise.all([
+    requireTeam(), loadTask(id), getMyClients(), getTeam(), getFieldConfig(), getReviewerIds(), getWorkflow(),
   ]);
   if (!data) notFound();
   const { task, comments, assets, commentCounts, captions, clientPeople, files } = data;
   const people = mergePeople(team, clientPeople);
   const byId = new Map(people.map((p) => [p.id, p]));
   const canDelete = canDeleteTask(me.role, task.created_by, me.id);
+  const stages = task.internal || !hasPriority(task.status)
+    ? null
+    : stagesFor(resolveSetup(task.client_id, options, fields, setups, workflow.hiddenBuiltins), task.stage);
   const canUpload = !!me.role?.upload_files;
 
   return (
@@ -72,6 +77,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
         <TitleEditor task={task} editable={!!me.role?.edit_tasks} />
         <div className="flex flex-wrap items-center gap-2 px-1">
           <StatusSelect taskId={task.id} status={task.status} canSignOff={me.role ? me.role.approve_status : true} internal={task.internal} />
+          {stages && <StageSelect taskId={task.id} stage={task.stage ?? null} stages={stages} />}
           {!hasPriority(task.status) ? null : me.role?.edit_tasks ? <PrioritySelect taskId={task.id} priority={task.priority} /> : <PriorityBadge priority={task.priority} />}
           {!task.internal && (
             <div className="w-full sm:ml-auto sm:w-auto">
