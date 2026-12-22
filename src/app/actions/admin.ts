@@ -241,6 +241,9 @@ export async function setRolePermission(id: string, key: (typeof ROLE_FIELDS)[nu
   }
   const supabase = await createClient();
   const { error } = await supabase.from("roles").update({ [key]: value }).eq("id", id);
+  if (error && (key === "see_calendar_days" || key === "mark_calendar_days") && MISSING_TABLE.has(error.code)) {
+    return { error: "WFH and holidays need a one-time database update: run supabase/migrations/0018_calendar_days.sql in the Supabase SQL Editor." };
+  }
   if (error) return { error: friendly(error) };
   revalidatePath("/", "layout");
   return { ok: true };

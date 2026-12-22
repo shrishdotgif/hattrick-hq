@@ -6,11 +6,13 @@ import { useState, useSyncExternalStore, useTransition } from "react";
 import {
   addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, isToday, parseISO, startOfMonth, startOfWeek,
 } from "date-fns";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Eye, EyeOff, GripVertical, Lock } from "lucide-react";
+import { CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, Eye, EyeOff, GripVertical, Lock } from "lucide-react";
 import { moveTaskDate } from "@/app/actions/tasks";
 import { updateOpsTask } from "@/app/actions/ops";
 import { useWorkflow } from "./workflow-provider";
 import { DATE_FIELDS } from "@/lib/calendar";
+import { runAround, type CalendarDay } from "@/lib/calendar-days";
+import { DAY_KINDS, DayMark, MarkDaysDialog, type MarkDraft } from "./calendar-days";
 import { EmptyState } from "./empty-state";
 import { ClientMark } from "./badges";
 
@@ -50,6 +52,8 @@ export function Calendar({
   canDrag,
   showClient = true,
   fields = ["publish", "deadline"],
+  days: marked = [],
+  canMarkDays = false,
 }: {
   tasks: CalTask[];
   month: string; // yyyy-MM
@@ -58,6 +62,9 @@ export function Calendar({
   canDrag: boolean;
   showClient?: boolean;
   fields?: string[];
+  /** WFH days and public holidays. Main team calendar only: never pass these to a client's calendar. */
+  days?: CalendarDay[];
+  canMarkDays?: boolean;
 }) {
   const { statusMeta } = useWorkflow();
   const router = useRouter();
@@ -71,6 +78,15 @@ export function Calendar({
   function toggleHideDone() {
     localStorage.setItem(HIDE_DONE_KEY, hideDone ? "0" : "1");
     hideDoneListeners.forEach((l) => l());
+  }
+  const [markDraft, setMarkDraft] = useState<MarkDraft | null>(null);
+  const marks = new Map(marked.map((d) => [d.day, d]));
+  const editMark = (m: CalendarDay) =>
+    canMarkDays ? () => setMarkDraft({ ...runAround(m.day, marks), kind: m.kind, note: m.note ?? "", editing: true }) : undefined;
+  function newMark() {
+    // Today when this month is open, otherwise the first of the month on screen.
+    const day = format(isSameMonth(new Date(), base) ? new Date() : base, "yyyy-MM-dd");
+    setMarkDraft({ from: day, to: day, kind: "holiday", note: "", editing: false });
   }
   const doneCount = tasks.filter(isDoneTask).length;
 
@@ -95,7 +111,10 @@ export function Calendar({
   }
 
   const visibleDays = days.filter((d) => isSameMonth(d, base));
-  const agenda = visibleDays.filter((d) => (byDay.get(format(d, "yyyy-MM-dd")) ?? []).length > 0);
+  const agenda = visibleDays.filter((d) => {
+    const key = format(d, "yyyy-MM-dd");
+    return marks.has(key) || (byDay.get(key) ?? []).length > 0;
+  });
 
   return (
     <div className={`transition-opacity ${pending ? "opacity-70" : ""}`}>
@@ -112,10 +131,20 @@ export function Calendar({
           </button>
         </div>
         <div className="ml-1 text-lg font-semibold tracking-tight">{format(base, "MMMM yyyy")}</div>
+        {canMarkDays && (
+          <button
+            type="button"
+            onClick={newMark}
+            className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-700 shadow-xs transition hover:bg-zinc-50"
+            title="Mark public holidays and work-from-home days for the team"
+          >
+            <CalendarPlus className="h-3.5 w-3.5" /> Mark days
+          </button>
+        )}
         <button
           onClick={toggleHideDone}
           aria-pressed={hideDone}
-          className={`ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium shadow-xs transition ${
+          className={`${canMarkDays ? "" : "ml-auto "}inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium shadow-xs transition ${
             hideDone ? "border-zinc-800 bg-zinc-800 text-white hover:bg-zinc-700" : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
           }`}
           title={hideDone ? "Show done and published tasks" : "Hide done and published tasks"}
@@ -146,6 +175,7 @@ export function Calendar({
           <ol className="space-y-3">
             {agenda.map((day) => {
               const key = format(day, "yyyy-MM-dd");
+              const mark = marks.get(key);
               return (
                 <li key={key} className="flex gap-3">
                   <div className={`w-12 shrink-0 rounded-lg py-1.5 text-center ${isToday(day) ? "bg-brand-600 text-white" : "bg-white text-zinc-900 ring-1 ring-zinc-200/80"}`}>
@@ -153,6 +183,7 @@ export function Calendar({
                     <div className="text-lg font-semibold leading-tight tabular-nums">{format(day, "d")}</div>
                   </div>
                   <div className="min-w-0 flex-1 space-y-1.5">
+                    {mark && <DayMark mark={mark} wide onEdit={editMark(mark)} />}
                     {(byDay.get(key) ?? []).map((t) => {
                       const done = isDoneTask(t);
                       return (
@@ -202,6 +233,7 @@ export function Calendar({
           {days.map((day) => {
             const key = format(day, "yyyy-MM-dd");
             const items = byDay.get(key) ?? [];
+            const mark = marks.get(key);
             const inMonth = isSameMonth(day, base);
             const weekend = day.getDay() === 0 || day.getDay() === 6;
             return (
@@ -233,16 +265,19 @@ export function Calendar({
                     }
                   });
                 }}
-                className={`min-h-32 border-b border-r border-zinc-100 p-1.5 transition-colors [&:nth-child(7n)]:border-r-0 [&:nth-last-child(-n+7)]:border-b-0 ${
-                  over === key ? "bg-brand-50 ring-2 ring-inset ring-brand-300" : !inMonth ? "bg-zinc-50/80" : weekend ? "bg-zinc-50/40" : "bg-white"
+                className={`min-h-32 min-w-0 border-b border-r border-zinc-100 p-1.5 transition-colors [&:nth-child(7n)]:border-r-0 [&:nth-last-child(-n+7)]:border-b-0 ${
+                  over === key ? "bg-brand-50 ring-2 ring-inset ring-brand-300" : mark ? DAY_KINDS[mark.kind].cell : !inMonth ? "bg-zinc-50/80" : weekend ? "bg-zinc-50/40" : "bg-white"
                 }`}
               >
-                <div
-                  className={`mb-1 ml-0.5 inline-grid h-6 min-w-6 place-items-center rounded-full px-1 text-xs tabular-nums ${
-                    isToday(day) ? "bg-brand-600 font-semibold text-white" : inMonth ? "font-medium text-zinc-700" : "text-zinc-400"
-                  }`}
-                >
-                  {format(day, "d")}
+                <div className="mb-1 flex items-center justify-between gap-1">
+                  <div
+                    className={`ml-0.5 inline-grid h-6 min-w-6 shrink-0 place-items-center rounded-full px-1 text-xs tabular-nums ${
+                      isToday(day) ? "bg-brand-600 font-semibold text-white" : inMonth ? "font-medium text-zinc-700" : "text-zinc-400"
+                    }`}
+                  >
+                    {format(day, "d")}
+                  </div>
+                  {mark && <DayMark mark={mark} onEdit={editMark(mark)} />}
                 </div>
                 <div className="space-y-1">
                   {items.map((t) => {
@@ -297,6 +332,7 @@ export function Calendar({
           <GripVertical className="h-3.5 w-3.5" /> Drag a task to another day to reschedule it.
         </p>
       )}
+      {markDraft && <MarkDaysDialog draft={markDraft} onClose={() => setMarkDraft(null)} />}
     </div>
   );
 }
