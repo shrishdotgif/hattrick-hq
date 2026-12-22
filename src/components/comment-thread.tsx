@@ -7,8 +7,7 @@ import { timeAgo } from "@/lib/dates";
 import { Avatar } from "./badges";
 import { MentionInput, encodeMentions } from "./mention-input";
 import { RichBody } from "./rich-body";
-import { SendBackTick, useRequestChanges } from "./review-request";
-import { reviewDecide } from "@/app/actions/reviews";
+import { useReviewNote } from "./review-request";
 import { CornerDownRight, Eye, Lock, MessageSquare, SmilePlus } from "lucide-react";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role" | "kind">;
@@ -49,11 +48,11 @@ export function CommentThread({
   canDeleteOthers?: boolean;
 }) {
   const [tab, setTab] = useState<"internal" | "client">(canChooseVisibility ? defaultVisibility : "client");
-  // "Request changes" from the Review panel: the reply goes on the internal board.
-  const request = useRequestChanges(taskId);
-  const [requestSeen, setRequestSeen] = useState(0);
-  if (request.active && request.nonce !== requestSeen) {
-    setRequestSeen(request.nonce);
+  // "Add a note" in the Review panel: the note goes on the internal board.
+  const noteNonce = useReviewNote(taskId);
+  const [noteSeen, setNoteSeen] = useState(0);
+  if (noteNonce !== noteSeen) {
+    setNoteSeen(noteNonce);
     if (canChooseVisibility) setTab("internal");
   }
   const byId = new Map(people.map((p) => [p.id, p]));
@@ -109,7 +108,7 @@ export function CommentThread({
             taskId={taskId}
             visibility={tab}
             people={mentionable}
-            requestChanges={request.shown && tab === "internal" ? { nonce: request.nonce, on: request.active, setOn: request.setActive, done: request.done } : undefined}
+            focusNonce={noteNonce}
           />
         </div>
       )}
@@ -336,7 +335,7 @@ export function Composer({
   getAnnotation,
   onPosted,
   placeholder,
-  requestChanges,
+  focusNonce = 0,
 }: {
   taskId: string;
   visibility: "internal" | "client";
@@ -347,15 +346,14 @@ export function Composer({
   getAnnotation?: () => Partial<{ timecode: number; frame: number; page: number; pos_x: number; pos_y: number; drawing: Comment["drawing"] }>;
   onPosted?: () => void;
   placeholder?: string;
-  /** Posting this comment also sends the task back with changes requested (the reviewer's note). */
-  requestChanges?: { nonce: number; on: boolean; setOn: (v: boolean) => void; done: () => void };
+  /** Each increase scrolls to this box and puts the cursor in it. */
+  focusNonce?: number;
 }) {
   const [body, setBody] = useState("");
   const box = useRef<HTMLDivElement>(null);
-  const requestNonce = requestChanges?.nonce;
   useEffect(() => {
-    if (requestNonce) box.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [requestNonce]);
+    if (focusNonce) box.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focusNonce]);
   const [picked, setPicked] = useState<{ id: string; name: string }[]>([]);
   const [open, setOpen] = useState(!compact);
   const [error, setError] = useState<string | null>(null);
@@ -376,14 +374,6 @@ export function Composer({
         setError(res.error);
         return;
       }
-      if (requestChanges?.on) {
-        const r = await reviewDecide("task", taskId, "changes_requested", body.trim());
-        if ("error" in r && r.error) {
-          setError(`Comment posted, but the task wasn't sent back: ${r.error}`);
-          return;
-        }
-        requestChanges.done();
-      }
       setBody("");
       setPicked([]);
       setError(null);
@@ -402,20 +392,19 @@ export function Composer({
   return (
     <div className="space-y-2" ref={box}>
       <MentionInput
-        key={`comment-${requestChanges?.nonce ?? 0}`}
+        key={`comment-${focusNonce}`}
         value={body}
         onChange={setBody}
         onPick={(p) => setPicked((x) => [...x, p])}
         people={people}
         onSubmit={submit}
-        autoFocus={compact || !!requestChanges}
+        autoFocus={compact || focusNonce > 0}
         placeholder={placeholder}
       />
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={submit} disabled={pending || !body.trim()} className={`btn ${compact ? "btn-sm" : ""}`}>
           {pending ? "Posting…" : parentId ? "Reply" : "Comment"}
         </button>
-        {requestChanges && <SendBackTick checked={requestChanges.on} onChange={requestChanges.setOn} />}
         {compact && (
           <button onClick={() => setOpen(false)} className="btn-ghost btn-sm">
             Cancel

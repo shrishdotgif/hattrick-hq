@@ -10,8 +10,7 @@ import type { Profile } from "@/lib/types";
 import { Avatar } from "@/components/badges";
 import { MentionInput, encodeMentions } from "@/components/mention-input";
 import { RichBody } from "@/components/rich-body";
-import { SendBackTick, useRequestChanges } from "@/components/review-request";
-import { reviewDecide } from "@/app/actions/reviews";
+import { useReviewNote } from "@/components/review-request";
 
 type Person = Pick<Profile, "id" | "full_name" | "email" | "avatar_url" | "job_role" | "kind">;
 
@@ -34,12 +33,12 @@ export function OpsComments({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const byId = new Map(people.map((p) => [p.id, p]));
-  // "Request changes" from the Review panel: this comment sends the task back.
-  const request = useRequestChanges(taskId);
+  // "Add a note" in the Review panel puts the cursor here.
+  const noteNonce = useReviewNote(taskId);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (request.nonce) box.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [request.nonce]);
+    if (noteNonce) box.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [noteNonce]);
 
   function send() {
     if (!text.trim()) return;
@@ -49,15 +48,6 @@ export function OpsComments({
       if ("error" in res) {
         setError(res.error);
         return;
-      }
-      if (request.active) {
-        const r = await reviewDecide("ops", taskId, "changes_requested", text.trim());
-        if ("error" in r && r.error) {
-          setError(`Comment posted, but the task wasn't sent back: ${r.error}`);
-          router.refresh();
-          return;
-        }
-        request.done();
       }
       setText("");
       setPicked([]);
@@ -111,24 +101,21 @@ export function OpsComments({
       )}
       <div ref={box}>
         <MentionInput
-          key={`comment-${request.nonce}`}
+          key={`comment-${noteNonce}`}
           value={text}
           onChange={setText}
           onPick={(p) => setPicked((x) => [...x, p])}
           people={people.filter((p) => p.id !== meId)}
           onSubmit={send}
-          autoFocus={request.nonce > 0}
+          autoFocus={noteNonce > 0}
           placeholder="Write an update… use @ to mention someone"
         />
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="text-xs text-rose-600">{error}</span>
-        <div className="flex items-center gap-3">
-          {request.shown && <SendBackTick checked={request.active} onChange={request.setActive} />}
-          <button type="button" onClick={send} disabled={pending || !text.trim()} className="btn btn-sm">
-            Comment
-          </button>
-        </div>
+        <button type="button" onClick={send} disabled={pending || !text.trim()} className="btn btn-sm">
+          Comment
+        </button>
       </div>
     </div>
   );
