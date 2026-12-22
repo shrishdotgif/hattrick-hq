@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CornerUpLeft, Eye, Send } from "lucide-react";
 import { reviewDecide, sendForReview, type ReviewKind } from "@/app/actions/reviews";
-import { startRequestChanges } from "./review-request";
 import { Avatar } from "./badges";
 import { timeAgo } from "@/lib/dates";
 import type { Profile } from "@/lib/types";
@@ -16,8 +15,8 @@ const nameOf = (p: Person | undefined) => (p ? p.full_name || p.email.split("@")
 
 /**
  * The Review panel at the top of a task: who reviews it, where each reviewer stands this round,
- * and (for a reviewer) Approve or Request changes. Request changes puts the cursor in the
- * task's comment box; posting that comment sends the task back.
+ * and (for a reviewer) Approve or Request changes. Both act on one click: feedback usually sits
+ * on the deliverable already, so sending back never asks for a comment on the task.
  */
 export function ReviewPanel({
   kind,
@@ -125,7 +124,12 @@ export function ReviewPanel({
         )}
         {inReview && amReviewer && canReview && (
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={pending} onClick={() => startRequestChanges(taskId)} className="btn-secondary">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => run(() => reviewDecide(kind, taskId, "changes_requested"))}
+              className="btn-secondary"
+            >
               <CornerUpLeft className="h-4 w-4" /> Request changes
             </button>
             {mine?.decision !== "approved" && (
