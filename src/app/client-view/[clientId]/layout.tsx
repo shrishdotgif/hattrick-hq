@@ -71,7 +71,8 @@ export default async function ClientViewLayout({ children, params }: LayoutProps
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10">{children}</main>
+      {/* --review-chrome: banner + header + this padding, so the review page fits the window. */}
+      <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10 [--review-chrome:13.25rem]">{children}</main>
     </div>
   );
 }
