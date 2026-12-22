@@ -678,7 +678,7 @@ export function Preview({ file, onClose }: { file: PreviewFile; onClose: () => v
   }, [kind, src]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/80" onClick={onClose} role="dialog" aria-modal="true" aria-label={file.name}>
+    <div className="fixed inset-0 z-50 flex flex-col bg-black/80 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" onClick={onClose} role="dialog" aria-modal="true" aria-label={file.name}>
       <div className="flex items-center gap-3 px-4 py-3 text-sm text-white" onClick={(e) => e.stopPropagation()}>
         <span className="min-w-0 flex-1 truncate font-medium">{file.name}</span>
         <span className="text-white/60">{fmtSize(file.size_bytes)}</span>

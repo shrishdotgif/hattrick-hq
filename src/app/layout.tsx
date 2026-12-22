@@ -2,8 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { WorkflowProvider } from "@/components/workflow-provider";
+import { InstallListener } from "@/components/install-listener";
 import { getWorkflow } from "@/lib/workflow-data";
-import { getBranding } from "@/lib/branding";
+import { appIconUrl, getBranding } from "@/lib/branding";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -22,12 +23,14 @@ export async function generateMetadata(): Promise<Metadata> {
     twitter: { card: "summary", title: b.name },
     // Added to an iPhone Home Screen it opens like an app, which iPhone needs for push alerts.
     appleWebApp: { capable: true, title: b.name, statusBarStyle: "default" },
-    icons: { icon: b.faviconUrl, shortcut: b.faviconUrl, apple: "/apple-touch-icon.png" },
+    icons: { icon: b.faviconUrl, shortcut: b.faviconUrl, apple: appIconUrl(b, 180) },
   };
 }
 
 export const viewport: Viewport = {
   themeColor: "#f7f7f8",
+  // Lets the page reach the screen edges, so the safe-area spacing below the tab bar takes effect.
+  viewportFit: "cover",
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
@@ -36,6 +39,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full font-sans">
+        <InstallListener />
         <WorkflowProvider workflow={workflow}>{children}</WorkflowProvider>
       </body>
     </html>

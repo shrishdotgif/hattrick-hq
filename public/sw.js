@@ -16,7 +16,7 @@ self.addEventListener("push", (event) => {
       if (data.tag !== "test" && windows.some((w) => w.visibilityState === "visible" && w.focused)) return;
       await self.registration.showNotification(data.title || "Hattrick HQ", {
         body: data.body || "",
-        icon: "/icon-192.png",
+        icon: "/api/branding/app-icon?size=192",
         badge: "/icon-192.png",
         tag: data.tag,
         data: { url: data.url || "/" },
