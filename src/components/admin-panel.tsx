@@ -15,10 +15,11 @@ import { Avatar, ClientDot, ClientMark } from "./badges";
 import { EditableAvatar } from "./profile-picture";
 import { EditClientButton } from "./edit-client-button";
 import { FieldsAdmin } from "./fields-admin";
+import { StorageCleanup } from "./storage-cleanup";
 import { BrandingSettings, type BrandingValues } from "./branding-settings";
 
 type Invite = { email: string; kind: string; role_id?: string | null; job_role: string | null; client_ids: string[] };
-type Tab = "people" | "clients" | "roles" | "fields" | "workspace" | "invite";
+type Tab = "people" | "clients" | "roles" | "fields" | "workspace" | "storage" | "invite";
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -66,6 +67,7 @@ export function AdminPanel({
     perms?.manage_roles && (["roles", `Roles (${roles.length})`] as const),
     perms?.manage_fields && (["fields", "Task fields"] as const),
     perms?.manage_team && branding && (["workspace", "Workspace"] as const),
+    isAdminRole(perms) && (["storage", "Storage"] as const),
     perms?.manage_team && (["invite", `Invite${invites.length ? ` (${invites.length} pending)` : ""}`] as const),
   ].filter(Boolean) as (readonly [Tab, string])[];
   const [tab, setTab] = useState<Tab>(tabs[0]?.[0] ?? "people");
@@ -89,6 +91,7 @@ export function AdminPanel({
       {tab === "roles" && migrated && <Roles roles={roles} people={people} invites={invites} />}
       {tab === "fields" && <FieldsAdmin options={options} fields={fields} clients={active.map((c) => ({ id: c.id, name: c.name }))} />}
       {tab === "workspace" && branding && <BrandingSettings branding={branding} />}
+      {tab === "storage" && <StorageCleanup />}
       {tab === "invite" && <InviteTab me={me} clients={active} invites={invites} roles={roles} roleById={roleById} />}
     </div>
   );

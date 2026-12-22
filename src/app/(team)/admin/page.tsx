@@ -6,6 +6,9 @@ import { getBranding } from "@/lib/branding";
 import type { Client, Profile } from "@/lib/types";
 import { pageMeta } from "@/lib/page-meta";
 
+// Cleaning up storage can mean checking and deleting thousands of files.
+export const maxDuration = 300;
+
 export async function generateMetadata() {
   return pageMeta("Team & clients", "Team & clients");
 }
