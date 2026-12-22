@@ -129,7 +129,7 @@ export async function TaskDetail({ id, fullPage = false }: { id: string; fullPag
               {canUpload && <AssetUploader taskId={task.id} />}
             </div>
           </section>
-          <TaskFiles taskId={task.id} files={files} vaultFiles={data.vaultFiles} vaultFolders={data.vaultFolders} clientId={task.internal ? null : task.client_id} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} />
+          <TaskFiles taskId={task.id} files={files} vaultFiles={data.vaultFiles} vaultFolders={data.vaultFolders} clientId={task.internal ? null : task.client_id} canUpload={canUpload} canEditLinks={!!me.role?.edit_tasks} meId={me.id} names={Object.fromEntries(clientPeople.map((p) => [p.id, displayName(p)]))} />
           <section className="card" id="comments">
             <div className="card-header">
               <h2 className="card-title">

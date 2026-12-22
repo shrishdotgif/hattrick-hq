@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Bell, CalendarDays, LogOut, Settings } from "lucide-react";
+import { Bell, CalendarDays, FolderOpen, LogOut, Settings } from "lucide-react";
 import { getMe, getMyClients, getUnreadCount, displayName } from "@/lib/auth";
 import { signOut } from "@/app/actions/misc";
 import { Avatar, ClientAvatar } from "@/components/badges";
+import { PortalLink } from "@/components/nav-link";
 import { UnreadBadge } from "@/components/unread-badge";
 import { NotificationsLive } from "@/components/notifications-live";
 import { WorkspaceMark } from "@/components/logo";
@@ -29,9 +30,12 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
             </span>
           </Link>
           <nav className="ml-auto flex items-center gap-0.5 text-sm">
-            <Link href="/portal" className="btn-ghost">
-              <CalendarDays className="h-4 w-4" /> <span className="hidden sm:inline">Calendar</span>
-            </Link>
+            <PortalLink href="/portal" label="Calendar" exact>
+              <CalendarDays />
+            </PortalLink>
+            <PortalLink href="/portal/files" label="Files">
+              <FolderOpen />
+            </PortalLink>
             <Link href="/portal/notifications" className="btn-ghost relative">
               <Bell className="h-4 w-4" /> <span className="hidden sm:inline">Notifications</span>
               <UnreadBadge initial={unread} className="count bg-brand-600 text-white" />

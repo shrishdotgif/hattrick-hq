@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
 import { CalendarDays, Eye, FolderOpen, KeyRound, ListTodo, Plus, SlidersHorizontal } from "lucide-react";
-import { requireTeam, getTeam, getUserId, getJobRoles, getMyClients } from "@/lib/auth";
+import { displayName, requireTeam, getTeam, getUserId, getJobRoles, getMyClients } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchTasks, fetchTasksInRange, readFilters } from "@/lib/queries";
 import { getFieldConfig } from "@/lib/fields";
@@ -100,6 +100,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
         folders={(folders ?? []) as VaultFolder[]}
         files={(files ?? []) as VaultFile[]}
         canEdit={!!me.role?.upload_files}
+        canShare={!!me.role?.send_to_client}
+        names={Object.fromEntries(members.map((m) => [m.id, displayName(m)]))}
         meId={me.id}
         initialFolder={g("folder") ?? null}
       />

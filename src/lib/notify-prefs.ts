@@ -4,6 +4,7 @@ export const NOTIFY_EVENTS = [
   { key: "mention", label: "Someone @mentions me" },
   { key: "assigned", label: "I'm assigned a task or asked to review" },
   { key: "client_comment", label: "A client comments on my task" },
+  { key: "client_files", label: "A client adds files or links" },
   { key: "client_decision", label: "A client approves or asks for changes" },
 ] as const;
 

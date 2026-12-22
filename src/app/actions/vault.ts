@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getMe } from "@/lib/auth";
 import { deleteObject, signUpload, storageConfigured } from "@/lib/storage";
 import { decryptSecret, encryptSecret, vaultKeyConfigured } from "@/lib/vault-crypto";
+import { cleanUrl, linkName } from "@/lib/web-link";
 import type { VaultFile, VaultFolder } from "@/lib/types";
 
 const MAX_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB
@@ -18,19 +19,6 @@ const friendly = (e: { code?: string; message: string }) =>
 async function team() {
   const me = await getMe();
   return me.kind === "team" ? me : null;
-}
-
-function cleanUrl(raw: string): { url: string } | { error: string } {
-  let url = raw.trim();
-  if (!url) return { error: "Paste a link" };
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
-  try {
-    const u = new URL(url);
-    if (!["http:", "https:"].includes(u.protocol)) return { error: "Only web links (https://…) can be added" };
-  } catch {
-    return { error: "That doesn't look like a link" };
-  }
-  return { url };
 }
 
 const done = () => {
@@ -103,7 +91,7 @@ export async function addVaultLink(input: { clientId: string; folderId: string |
   if (!me) return { error: "Only the team can add links" };
   const u = cleanUrl(input.url);
   if ("error" in u) return u;
-  const name = (input.name ?? "").trim().slice(0, 200) || u.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 120);
+  const name = linkName(input.name, u.url);
   const supabase = await createClient();
   const { error } = await supabase
     .from("client_files")
@@ -155,6 +143,23 @@ export async function moveVaultItem(input: { type: "file" | "folder"; id: string
   const { error, count } = await supabase.from(table).update({ [column]: input.folderId }, { count: "exact" }).eq("id", input.id);
   if (error) return { error: friendly(error) };
   if (!count) return { error: "Your role can't move this" };
+  return done();
+}
+
+/** Lets the client see a file or a whole folder on their portal's Files page, or stops it. */
+export async function shareVaultItem(input: { type: "file" | "folder"; id: string; shared: boolean }) {
+  const me = await team();
+  if (!me?.role?.send_to_client) return { error: "Your role can't share with clients" };
+  const supabase = await createClient();
+  const table = input.type === "file" ? "client_files" : "client_folders";
+  const { error, count } = await supabase.from(table).update({ shared: input.shared }, { count: "exact" }).eq("id", input.id);
+  if (error)
+    return {
+      error: ["PGRST204", "42703"].includes(error.code)
+        ? "Sharing needs a one-time database update: run supabase/migrations/0021_client_uploads.sql in the Supabase SQL Editor."
+        : friendly(error),
+    };
+  if (!count) return { error: "Your role can't change this" };
   return done();
 }
 

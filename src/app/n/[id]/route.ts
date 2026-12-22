@@ -24,6 +24,8 @@ export async function GET(req: Request, ctx: RouteContext<"/n/[id]">) {
   if (me?.kind === "team") {
     // Internal & ops tracker tasks, including ones moved over from the old internal tasks (same id).
     if (n.ops_task_id) return NextResponse.redirect(`${origin}/internal/${n.ops_task_id}`);
+    // Files a client added to their vault.
+    if (n.client_id && !n.task_id) return NextResponse.redirect(`${origin}/clients/${n.client_id}?view=files`);
     if (n.task_id) {
       const { data: moved } = await supabase.from("ops_tasks").select("id").eq("id", n.task_id).maybeSingle();
       if (moved) return NextResponse.redirect(`${origin}/internal/${moved.id}`);

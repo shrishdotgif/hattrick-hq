@@ -4,12 +4,11 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addLink, deleteFile, requestFileUpload, saveFile } from "@/app/actions/files";
 import { unlinkVaultFile, unlinkVaultFolder } from "@/app/actions/vault";
-import { diagnoseUpload } from "@/app/actions/assets";
 import { ChevronRight, Folder, FolderOpen, Lock, Paperclip, Plus } from "lucide-react";
 import type { LinkedVaultFile, LinkedVaultFolder, TaskFile, VaultFile, VaultFolder } from "@/lib/types";
 import { droppedFiles } from "@/lib/dropped-files";
-import { BLOCKED, putWithProgress } from "./asset-uploader";
-import { VaultIcon, openVaultItem } from "./client-vault";
+import { sendFile } from "@/lib/send-files";
+import { ClientAdded, VaultIcon, openVaultItem } from "./client-vault";
 import { VaultPicker } from "./vault-picker";
 
 type Kind = "client" | "attachment";
@@ -58,6 +57,7 @@ export function TaskFiles({
   canUpload,
   canEditLinks,
   meId,
+  names = {},
 }: {
   taskId: string;
   files: TaskFile[];
@@ -70,6 +70,8 @@ export function TaskFiles({
   canUpload: boolean;
   canEditLinks: boolean;
   meId: string;
+  /** People by id, for who on the client's side added a file. */
+  names?: Record<string, string>;
 }) {
   const [preview, setPreview] = useState<PreviewFile | null>(null);
   const [picking, setPicking] = useState<Kind | "link" | null>(null);
@@ -99,7 +101,7 @@ export function TaskFiles({
           {total > 0 && <span className="count bg-zinc-100 text-zinc-600">{total}</span>}
         </h2>
         <span className="inline-flex items-center gap-1 text-xs text-zinc-500">
-          <Lock className="h-3 w-3" /> Team only
+          <Lock className="h-3 w-3" /> {files.some((f) => f.from_client) ? "Client sees only what they added" : "Team only"}
         </span>
       </div>
       {/* Three equal columns on wide screens, stacked on phones. Each section is self-contained so more sources can slot in. */}
@@ -119,12 +121,13 @@ export function TaskFiles({
             <VaultFolderRows taskId={taskId} clientId={clientId} folders={foldersIn(s.kind)} canEdit={s.kind === "link" ? canEditLinks : canUpload} onPreview={setPreview} />
             <VaultRows taskId={taskId} files={fromVault(s.kind)} canEdit={s.kind === "link" ? canEditLinks : canUpload} onPreview={setPreview} />
             {s.kind === "link" ? (
-              <Links taskId={taskId} links={list("link")} canEdit={canEditLinks} meId={meId} hasVault={fromVault("link").length + foldersIn("link").length > 0} vaultButton={vaultButton("link")} />
+              <Links taskId={taskId} links={list("link")} names={names} canEdit={canEditLinks} meId={meId} hasVault={fromVault("link").length + foldersIn("link").length > 0} vaultButton={vaultButton("link")} />
             ) : (
               <FileList
                 taskId={taskId}
                 kind={s.kind}
                 files={list(s.kind)}
+                names={names}
                 canUpload={canUpload}
                 meId={meId}
                 onPreview={setPreview}
@@ -166,6 +169,7 @@ function FileList({
   taskId,
   kind,
   files,
+  names,
   canUpload,
   meId,
   onPreview,
@@ -175,6 +179,7 @@ function FileList({
   taskId: string;
   kind: Kind;
   files: TaskFile[];
+  names: Record<string, string>;
   canUpload: boolean;
   meId: string;
   onPreview: (f: TaskFile) => void;
@@ -195,13 +200,7 @@ function FileList({
       try {
         const res = await requestFileUpload({ taskId, filename: file.name, size: file.size });
         if ("error" in res) throw new Error(res.error);
-        try {
-          await putWithProgress(res.url, file, (p) => setProgress((prev) => prev.map((x, j) => (j === i ? { ...x, p } : x))));
-        } catch (e) {
-          if ((e as Error).message !== BLOCKED) throw e;
-          const why = await diagnoseUpload({ url: res.url, mime: file.type }).catch(() => null);
-          throw new Error(why?.message ? `Upload failed. ${why.message}` : BLOCKED);
-        }
+        await sendFile(res.url, file, (p) => setProgress((prev) => prev.map((x, j) => (j === i ? { ...x, p } : x))));
         const done = await saveFile({ taskId, kind, name: file.name, key: res.key, mime: file.type, size: file.size });
         if ("error" in done) throw new Error(done.error);
       } catch (e) {
@@ -227,7 +226,11 @@ function FileList({
               title={can ? "Preview" : "Download"}
             >
               <span className="line-clamp-2 font-medium text-zinc-900 [overflow-wrap:anywhere] hover:underline">{f.name}</span>
-              <span className="text-xs text-zinc-500">{fmtSize(f.size_bytes)}</span>
+              <span className="block text-xs text-zinc-500">
+                {f.from_client && <ClientAdded />}{" "}
+                <span className="whitespace-nowrap">{fmtSize(f.size_bytes)}</span>
+                {f.from_client && names[f.created_by ?? ""] && <span className="block truncate">{names[f.created_by ?? ""]}</span>}
+              </span>
             </button>
             <a href={`/api/files/${f.id}?download`} className="shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900" aria-label={`Download ${f.name}`} title="Download">
               <DownloadIcon />
@@ -316,8 +319,8 @@ function FileList({
 }
 
 function Links({
-  taskId, links, canEdit, meId, hasVault, vaultButton,
-}: { taskId: string; links: TaskFile[]; canEdit: boolean; meId: string; hasVault: boolean; vaultButton: React.ReactNode }) {
+  taskId, links, names, canEdit, meId, hasVault, vaultButton,
+}: { taskId: string; links: TaskFile[]; names: Record<string, string>; canEdit: boolean; meId: string; hasVault: boolean; vaultButton: React.ReactNode }) {
   const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
@@ -330,7 +333,7 @@ function Links({
         <div key={l.id} className="group flex items-center gap-2 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2 text-sm shadow-xs transition hover:border-zinc-300">
           <LinkIcon />
           <a href={l.url!} target="_blank" rel="noreferrer" className="min-w-0 flex-1" title={l.url!}>
-            <LinkLabel name={l.name} url={l.url!} />
+            <LinkLabel name={l.name} url={l.url!} by={l.from_client ? (names[l.created_by ?? ""] ?? "") : undefined} />
           </a>
           {(canEdit || l.created_by === meId) && (
             <button
@@ -423,7 +426,7 @@ export function prettyUrl(url: string) {
 }
 
 /** A link's name on one line and its site underneath. A link saved without a name shows the short address instead of the raw URL. */
-function LinkLabel({ name, url }: { name: string; url: string }) {
+function LinkLabel({ name, url, by }: { name: string; url: string; /** Set when the client added it. */ by?: string }) {
   const bare = url.replace(/^https?:\/\/(www\.)?/, "");
   const unnamed = !name || name === url || bare.startsWith(name.replace(/…$/, ""));
   const host = (() => {
@@ -436,7 +439,11 @@ function LinkLabel({ name, url }: { name: string; url: string }) {
   return (
     <>
       <span className="block truncate font-medium text-zinc-900 hover:underline">{unnamed ? host || prettyUrl(url) : name}</span>
-      <span className="block truncate text-xs text-zinc-500">{unnamed ? prettyUrl(url).slice(host.length) || "/" : host}</span>
+      <span className="block truncate text-xs text-zinc-500">
+        {by !== undefined && <ClientAdded />}
+        {unnamed ? prettyUrl(url).slice(host.length) || "/" : host}
+      </span>
+      {by && <span className="block truncate text-xs text-zinc-500">{by}</span>}
     </>
   );
 }

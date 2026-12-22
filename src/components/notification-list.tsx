@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AtSign, BellOff, Eye, CheckCircle2, MessageSquare, UserPlus } from "lucide-react";
+import { AtSign, BellOff, Eye, CheckCircle2, MessageSquare, Paperclip, UserPlus } from "lucide-react";
 import type { Notification, Profile } from "@/lib/types";
 import { plainBody } from "@/lib/mentions";
 import { timeAgo } from "@/lib/dates";
@@ -13,6 +13,7 @@ const VERB: Record<string, string> = {
   review_ready: "sent you for review",
   review_decision: "reviewed",
   client_comment: "commented on",
+  client_files: "added files to",
   client_decision: "responded on",
 };
 
@@ -23,6 +24,7 @@ const TYPE_ICON: Record<string, { icon: typeof AtSign; cls: string }> = {
   review_ready: { icon: Eye, cls: "bg-violet-500" },
   review_decision: { icon: CheckCircle2, cls: "bg-violet-500" },
   client_comment: { icon: MessageSquare, cls: "bg-amber-500" },
+  client_files: { icon: Paperclip, cls: "bg-amber-500" },
   client_decision: { icon: CheckCircle2, cls: "bg-emerald-500" },
 };
 
@@ -68,8 +70,8 @@ export function NotificationList({
               <div className="min-w-0 flex-1 text-sm">
                 <div className="text-zinc-600">
                   <span className="font-semibold text-zinc-900">{name}</span> {VERB[n.type] ?? "updated"}{" "}
-                  {(n.task_id ?? n.ops_task_id) && (
-                    <span className="font-semibold text-zinc-900">{tasks.get((n.task_id ?? n.ops_task_id)!) ?? "a task"}</span>
+                  {(n.task_id ?? n.ops_task_id ?? n.client_id) && (
+                    <span className="font-semibold text-zinc-900">{tasks.get((n.task_id ?? n.ops_task_id ?? n.client_id)!) ?? "a task"}</span>
                   )}
                 </div>
                 {n.message && n.type !== "assigned" && n.type !== "review_requested" && n.type !== "review_ready" && (

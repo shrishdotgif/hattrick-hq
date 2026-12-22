@@ -3,14 +3,14 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, Link2, MoreHorizontal, Pencil, Search, Trash2, Upload } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, Folder, FolderInput, FolderOpen, FolderPlus, Link2, Lock, MoreHorizontal, Pencil, Search, Trash2, Upload } from "lucide-react";
 import {
-  addVaultLink, createVaultFolder, deleteVaultFile, deleteVaultFolder, moveVaultItem, renameVaultItem, requestVaultUpload, saveVaultFile,
+  addVaultLink, createVaultFolder, deleteVaultFile, deleteVaultFolder, moveVaultItem, renameVaultItem, requestVaultUpload, saveVaultFile, shareVaultItem,
 } from "@/app/actions/vault";
-import { diagnoseUpload } from "@/app/actions/assets";
 import type { VaultFile, VaultFolder } from "@/lib/types";
 import { droppedFiles, type DroppedFile } from "@/lib/dropped-files";
-import { BLOCKED, putWithProgress } from "./asset-uploader";
+import { folderMaker, sendFile } from "@/lib/send-files";
+import { fileOpen, openFolders } from "@/lib/vault-share";
 import { DownloadIcon, Preview, ext, fmtSize, previewKind } from "./task-files";
 import { EmptyState } from "./empty-state";
 
@@ -82,6 +82,8 @@ export function ClientVault({
   folders,
   files,
   canEdit,
+  canShare = false,
+  names = {},
   meId,
   initialFolder,
 }: {
@@ -89,6 +91,10 @@ export function ClientVault({
   folders: VaultFolder[];
   files: VaultFile[];
   canEdit: boolean;
+  /** May share files and folders with the client. */
+  canShare?: boolean;
+  /** The client's people by id, for who added a file. */
+  names?: Record<string, string>;
   meId: string;
   initialFolder: string | null;
 }) {
@@ -146,37 +152,13 @@ export function ClientVault({
     if (!canEdit || !list.length) return;
     setError(null);
     setProgress(list.map((d) => ({ name: d.dir ? `${d.dir}/${d.file.name}` : d.file.name, p: 0 })));
-    const base = current;
-    // A dropped folder keeps its shape: "Shoot/Day 1" becomes those folders here, reusing
-    // any that already exist with the same name.
-    const made = new Map<string, string | null>([["", base]]);
-    async function folderFor(dir: string): Promise<string | null> {
-      if (made.has(dir)) return made.get(dir)!;
-      const cut = dir.lastIndexOf("/");
-      const parentId = await folderFor(cut < 0 ? "" : dir.slice(0, cut));
-      const name = dir.slice(cut + 1);
-      const existing = folders.find((f) => f.parent_id === parentId && f.name === name);
-      let id = existing?.id ?? null;
-      if (!id) {
-        const r = await createVaultFolder({ clientId, parentId, name });
-        if ("error" in r) throw new Error(r.error);
-        id = r.id;
-      }
-      made.set(dir, id);
-      return id;
-    }
+    const folderFor = folderMaker(folders, current, (parentId, name) => createVaultFolder({ clientId, parentId, name }) as Promise<{ id: string } | { error: string }>);
     for (const [i, { file, dir }] of list.entries()) {
       try {
         const target = await folderFor(dir);
         const res = await requestVaultUpload({ clientId, filename: file.name, size: file.size });
         if ("error" in res) throw new Error(res.error);
-        try {
-          await putWithProgress(res.url, file, (p) => setProgress((prev) => prev.map((x, j) => (j === i ? { ...x, p } : x))));
-        } catch (e) {
-          if ((e as Error).message !== BLOCKED) throw e;
-          const why = await diagnoseUpload({ url: res.url, mime: file.type }).catch(() => null);
-          throw new Error(why?.message ? `Upload failed. ${why.message}` : BLOCKED);
-        }
+        await sendFile(res.url, file, (p) => setProgress((prev) => prev.map((x, j) => (j === i ? { ...x, p } : x))));
         const saved = await saveVaultFile({ clientId, folderId: target, name: file.name, key: res.key, mime: file.type, size: file.size });
         if ("error" in saved) throw new Error(saved.error);
       } catch (e) {
@@ -187,6 +169,11 @@ export function ClientVault({
     router.refresh();
   }
 
+  const open = useMemo(() => openFolders(folders), [folders]);
+  const share = (type: "file" | "folder", x: { id: string; name: string; shared?: boolean }) => {
+    if (!x.shared && !confirm(`Share “${x.name}” with the client?${type === "folder" ? " They'll see everything in it, now and later." : ""}`)) return;
+    run(() => shareVaultItem({ type, id: x.id, shared: !x.shared }));
+  };
   const canChange = (createdBy: string | null) => canEdit || createdBy === meId;
 
   return (
@@ -228,6 +215,7 @@ export function ClientVault({
               </button>
             </span>
           ))}
+          {current && open.has(current) && <span className="ml-1.5"><Visibility open /></span>}
         </nav>
         <label className="relative w-full sm:w-56">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
@@ -300,10 +288,12 @@ export function ClientVault({
                   <span className="block truncate text-sm font-medium text-zinc-900">{f.name}</span>
                   <span className="text-xs text-zinc-500">
                     {q && folderPath(folders, f.parent_id) ? `${folderPath(folders, f.parent_id)} · ` : ""}
+                    {(f.from_client || f.client_uploads) && <ClientAdded />}
                     {countIn(f.id)} {countIn(f.id) === 1 ? "item" : "items"}
                   </span>
                 </span>
               </button>
+              {f.shared !== undefined && <Visibility open={open.has(f.id)} />}
               {countIn(f.id) > 0 && (
                 <a href={`/api/files/zip?folder=${f.id}`} download className="icon-btn shrink-0" aria-label={`Download ${f.name} as a zip`} title="Download folder (.zip)">
                   <DownloadIcon />
@@ -313,6 +303,9 @@ export function ClientVault({
                 <RowActions
                   name={f.name}
                   pending={pending}
+                  shared={!!f.shared}
+                  // A folder that is open anyway (the client's own, or inside a shared one) has nothing to switch.
+                  onShare={canShare && canEdit && f.shared !== undefined && (f.shared || !open.has(f.id)) ? () => share("folder", f) : undefined}
                   onRename={canEdit ? () => setPrompt({ kind: "rename", type: "folder", id: f.id, name: f.name }) : undefined}
                   onMove={canEdit ? () => setPrompt({ kind: "move", type: "folder", id: f.id, name: f.name, current: f.parent_id }) : undefined}
                   onDelete={() => {
@@ -336,16 +329,18 @@ export function ClientVault({
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-zinc-900 group-hover:underline">{f.name}</span>
                   <span className="block truncate text-xs text-zinc-500">
+                    {f.from_client && <ClientAdded />}
                     {[
                       q && folderPath(folders, f.folder_id),
                       f.kind === "link" ? f.url!.replace(/^https?:\/\/(www\.)?/, "") : fmtSize(f.size_bytes),
-                      format(new Date(f.created_at), "d MMM yyyy"),
+                      `${f.from_client && f.created_by && names[f.created_by] ? `${names[f.created_by]}, ` : ""}${format(new Date(f.created_at), "d MMM yyyy")}`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
                 </span>
               </button>
+              {f.shared !== undefined && <Visibility open={fileOpen(f, open)} />}
               {f.kind === "file" && (
                 <a href={`/api/files/${f.id}?download`} className="icon-btn shrink-0" aria-label={`Download ${f.name}`} title="Download">
                   <DownloadIcon />
@@ -355,6 +350,8 @@ export function ClientVault({
                 <RowActions
                   name={f.name}
                   pending={pending}
+                  shared={!!f.shared}
+                  onShare={canShare && canEdit && f.shared !== undefined && (f.shared || !fileOpen(f, open)) ? () => share("file", f) : undefined}
                   onRename={canEdit ? () => setPrompt({ kind: "rename", type: "file", id: f.id, name: f.name }) : undefined}
                   onMove={canEdit ? () => setPrompt({ kind: "move", type: "file", id: f.id, name: f.name, current: f.folder_id }) : undefined}
                   onDelete={() => {
@@ -414,15 +411,41 @@ export function ClientVault({
   );
 }
 
+/** Marks something the client added themselves. */
+export function ClientAdded() {
+  return (
+    <span className="mr-1.5 rounded bg-emerald-50 px-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700" title="Added by the client">
+      Client
+    </span>
+  );
+}
+
+/** Whether the client can see a vault item. On phones only the ones they can see are marked, to keep names readable. */
+function Visibility({ open }: { open: boolean }) {
+  return open ? (
+    <span className="chip shrink-0 bg-emerald-50 text-emerald-700" title="The client sees this on their Files page">
+      <Eye className="h-3 w-3" /> <span className="hidden sm:inline">Client can see</span>
+    </span>
+  ) : (
+    <span className="chip hidden shrink-0 bg-zinc-50 text-zinc-500 sm:inline-flex" title="The client can't see this">
+      <Lock className="h-3 w-3" /> Team only
+    </span>
+  );
+}
+
 function RowActions({
   name,
   pending,
+  shared,
+  onShare,
   onRename,
   onMove,
   onDelete,
 }: {
   name: string;
   pending: boolean;
+  shared?: boolean;
+  onShare?: () => void;
   onRename?: () => void;
   onMove?: () => void;
   onDelete: () => void;
@@ -438,6 +461,11 @@ function RowActions({
         </button>
       )}
       <div className={`${hide} items-center sm:opacity-0 sm:transition sm:group-focus-within:opacity-100 sm:group-hover:opacity-100`}>
+        {onShare && (
+          <button type="button" className="icon-btn" onClick={onShare} disabled={pending} aria-label={shared ? `Stop sharing ${name} with the client` : `Share ${name} with the client`} title={shared ? "Stop sharing with client" : "Share with client"}>
+            {shared ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        )}
         {onRename && (
           <button type="button" className="icon-btn" onClick={onRename} disabled={pending} aria-label={`Rename ${name}`} title="Rename">
             <Pencil className="h-4 w-4" />
@@ -456,7 +484,7 @@ function RowActions({
   );
 }
 
-function NamePrompt({
+export function NamePrompt({
   title, label, initial = "", pending, onClose, onSave,
 }: { title: string; label: string; initial?: string; pending: boolean; onClose: () => void; onSave: (name: string) => void }) {
   const [name, setName] = useState(initial);
@@ -482,7 +510,7 @@ function NamePrompt({
   );
 }
 
-function LinkPrompt({ pending, onClose, onSave }: { pending: boolean; onClose: () => void; onSave: (url: string, name: string) => void }) {
+export function LinkPrompt({ pending, error, onClose, onSave }: { pending: boolean; error?: string | null; onClose: () => void; onSave: (url: string, name: string) => void }) {
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   return (
@@ -502,6 +530,7 @@ function LinkPrompt({ pending, onClose, onSave }: { pending: boolean; onClose: (
           <span className="label">Name (optional)</span>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Brand guidelines" className="input" />
         </label>
+        {error && <p className="text-sm text-rose-600">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
           <button className="btn" disabled={pending || !url.trim()}>Add link</button>
@@ -539,6 +568,7 @@ function MovePrompt({
     .map((f) => ({ id: f.id, path: folderPath(folders, f.id) }))
     .sort((a, b) => a.path.localeCompare(b.path));
   const [to, setTo] = useState(prompt.current ?? "");
+  const open = openFolders(folders);
   return (
     <Dialog title={`Move “${prompt.name}”`} onClose={onClose}>
       <form
@@ -553,7 +583,7 @@ function MovePrompt({
           <select autoFocus value={to} onChange={(e) => setTo(e.target.value)} className="input">
             <option value="">All files (top level)</option>
             {options.map((o) => (
-              <option key={o.id} value={o.id}>{o.path}</option>
+              <option key={o.id} value={o.id}>{o.path}{open.has(o.id) ? " (client can see)" : ""}</option>
             ))}
           </select>
         </label>

@@ -116,7 +116,7 @@ export type ClientFieldSetup = {
   stage_order?: string[];
 };
 
-/** Client files, attachments and links on a task. Team only. */
+/** Client files, attachments and links on a task. Clients see only the ones they added (from_client). */
 export type TaskFile = {
   id: string;
   task_id: string;
@@ -127,6 +127,8 @@ export type TaskFile = {
   mime: string | null;
   size_bytes: number | null;
   created_by: string | null;
+  /** Added by the client. Missing before the 0021 database update. */
+  from_client?: boolean;
   created_at: string;
 };
 
@@ -184,6 +186,8 @@ export type Notification = {
   task_id: string | null;
   /** Internal & ops tracker task (from the 0010 database update). */
   ops_task_id?: string | null;
+  /** The vault it is about, for files a client added there (from the 0021 database update). */
+  client_id?: string | null;
   comment_id: string | null;
   asset_id: string | null;
   actor_id: string | null;
@@ -199,10 +203,16 @@ export type VaultFolder = {
   parent_id: string | null;
   name: string;
   created_by: string | null;
+  /** Added by the client. Missing before the 0021 database update. */
+  from_client?: boolean;
+  /** The team shared it with the client, with everything inside it. */
+  shared?: boolean;
+  /** The one "Client uploads" folder in each vault. */
+  client_uploads?: boolean;
   created_at: string;
 };
 
-/** A file or link saved in a client's vault. Team only. */
+/** A file or link saved in a client's vault. Clients see what they added and what the team shared (0021). */
 export type VaultFile = {
   id: string;
   client_id: string;
@@ -214,6 +224,10 @@ export type VaultFile = {
   mime: string | null;
   size_bytes: number | null;
   created_by: string | null;
+  /** Added by the client. Missing before the 0021 database update. */
+  from_client?: boolean;
+  /** The team shared it with the client. */
+  shared?: boolean;
   created_at: string;
 };
 
