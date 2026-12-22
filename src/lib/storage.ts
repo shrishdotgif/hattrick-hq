@@ -83,6 +83,32 @@ export async function deleteObject(key: string) {
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 }
 
+export type StoredObject = { key: string; size: number; modified: string | null };
+
+/** Everything stored under a prefix, however many files there are. */
+export async function listObjects(prefix: string) {
+  const out: StoredObject[] = [];
+  let next: string | undefined;
+  do {
+    const page = await s3().send(new ListObjectsV2Command({ Bucket: bucket(), Prefix: prefix, ContinuationToken: next }));
+    for (const o of page.Contents ?? [])
+      if (o.Key) out.push({ key: o.Key, size: o.Size ?? 0, modified: o.LastModified?.toISOString() ?? null });
+    next = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (next);
+  return out;
+}
+
+/** Deletes many files, a few at a time. Returns the keys that couldn't be deleted. */
+export async function deleteObjects(keys: string[]) {
+  const failed: string[] = [];
+  for (let i = 0; i < keys.length; i += 20) {
+    const batch = keys.slice(i, i + 20);
+    const results = await Promise.allSettled(batch.map(deleteObject));
+    results.forEach((r, n) => r.status === "rejected" && failed.push(batch[n]));
+  }
+  return failed;
+}
+
 /**
  * Deletes everything stored for a task that has just been deleted: every deliverable version,
  * PDF covers, client files, attachments, and uploads that never finished saving. They all live
@@ -92,21 +118,8 @@ export async function deleteObject(key: string) {
 export async function deleteTaskObjects(taskId: string, keep: ReadonlySet<string>) {
   // An empty or partial id would match other tasks' files.
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(taskId)) throw new Error("Invalid task id");
-  const keys: string[] = [];
-  let next: string | undefined;
-  do {
-    const page = await s3().send(
-      new ListObjectsV2Command({ Bucket: bucket(), Prefix: `tasks/${taskId}/`, ContinuationToken: next }),
-    );
-    for (const o of page.Contents ?? []) if (o.Key && !keep.has(o.Key)) keys.push(o.Key);
-    next = page.IsTruncated ? page.NextContinuationToken : undefined;
-  } while (next);
-  let failed = 0;
-  for (let i = 0; i < keys.length; i += 20) {
-    const results = await Promise.allSettled(keys.slice(i, i + 20).map(deleteObject));
-    failed += results.filter((r) => r.status === "rejected").length;
-  }
-  return failed;
+  const keys = (await listObjects(`tasks/${taskId}/`)).map((o) => o.key).filter((k) => !keep.has(k));
+  return (await deleteObjects(keys)).length;
 }
 
 const xmlCode = (body: string) => /<Code>([^<]+)<\/Code>/.exec(body)?.[1] ?? "";
