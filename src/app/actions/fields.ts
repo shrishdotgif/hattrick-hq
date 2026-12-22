@@ -11,15 +11,19 @@ import { OPTION_COLORS } from "@/lib/constants";
 import { BUILTIN_FIELDS, WORKFLOW_COLORS } from "@/lib/workflow";
 import type { OptionKind, TaskFieldType } from "@/lib/types";
 
-const KINDS: OptionKind[] = ["platform", "format", "size", "tag", "category", "campaign"];
+const KINDS: OptionKind[] = ["platform", "format", "size", "tag", "category", "campaign", "stage"];
 const TYPES: TaskFieldType[] = ["text", "long_text", "number", "date", "select", "multi_select", "person", "people", "link", "checkbox"];
 const NEEDS_MIGRATION = "Task fields need a one-time database update: run supabase/migrations/0005_task_fields.sql, 0006_internal_tasks.sql and 0007_client_fields.sql in the Supabase SQL Editor.";
+
+const NEEDS_STAGES = "Stages need a one-time database update: run supabase/migrations/0020_creative_stages.sql in the Supabase SQL Editor.";
 
 const clean = (s: string, max = 40) => s.replace(/\s+/g, " ").trim().slice(0, max);
 const friendly = (e: { code?: string; message: string }) =>
   e.code === "42P01" || e.code === "PGRST205"
     ? NEEDS_MIGRATION
-    : e.code === "23505"
+    : e.code === "23514" && e.message.includes("task_options_kind_check")
+      ? NEEDS_STAGES
+      : e.code === "23505"
       ? "That option already exists"
       : e.message;
 const NOT_ALLOWED = "Your role can't change this";
@@ -40,6 +44,11 @@ export async function addOption(kind: OptionKind, rawLabel: string, clientId?: s
   if (kind === "campaign" && !clientId) return { error: "Campaigns belong to a client" };
   if (!label) return { error: "Type a name" };
   const supabase = await createClient();
+  if (kind === "stage" && clientId) {
+    const { data: shared } = await supabase.from("task_options").select("label").eq("kind", kind).is("client_id", null);
+    if (shared?.some((o) => (o.label as string).toLowerCase() === label.toLowerCase()))
+      return { error: `${label} is already a workspace stage. Switch it on above instead.` };
+  }
   const { data: last } = await supabase.from("task_options").select("sort").eq("kind", kind).order("sort", { ascending: false }).limit(1).maybeSingle();
   const { error } = await supabase
     .from("task_options")
@@ -175,6 +184,20 @@ export async function setClientShows(clientId: string, list: SetupList, id: stri
     updated_by: me.id,
   });
   if (error) return { error: error.code === "42501" ? "Your role can't set up this client's fields" : friendly(error) };
+  return done();
+}
+
+/** Save the order one client's stages are shown in (option ids, first to last). */
+export async function setStageOrder(clientId: string, ids: string[]) {
+  const me = await requireFieldEditor();
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("client_field_setup")
+    .upsert({ client_id: clientId, stage_order: ids, updated_at: new Date().toISOString(), updated_by: me.id });
+  if (error) {
+    if (error.code === "42501") return { error: "Your role can't set up this client's fields" };
+    return { error: error.code === "PGRST204" || error.code === "42703" ? NEEDS_STAGES : friendly(error) };
+  }
   return done();
 }
 

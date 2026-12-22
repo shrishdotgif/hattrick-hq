@@ -22,6 +22,7 @@ export type TaskFilters = {
   platform?: string;
   tag?: string;
   campaign?: string;
+  stage?: string; // label | "none"
   priority?: string;
   status?: string; // value | "open" (default) | "all"
   deadline?: string; // overdue | today | week | none
@@ -39,6 +40,7 @@ export function readFilters(sp: Record<string, string | string[] | undefined>): 
     platform: g("platform"),
     tag: g("tag"),
     campaign: g("campaign"),
+    stage: g("stage"),
     priority: g("priority"),
     status: g("status"),
     deadline: g("deadline"),
@@ -72,6 +74,11 @@ export async function fetchTasks(f: TaskFilters, meId: string, extra?: { clientV
   if (f.platform) q = q.contains("platforms", [f.platform]);
   if (f.tag) q = q.contains("tags", [f.tag]);
   if (f.campaign) q = q.eq("campaign", f.campaign);
+  // Signed-off posts don't show a stage either.
+  if (f.stage) {
+    q = f.stage === "none" ? q.is("stage", null).eq("internal", false) : q.eq("stage", f.stage);
+    q = q.not("status", "in", `(${FINISHED_STATUSES.join(",")})`);
+  }
   // Signed-off posts have no priority, so a priority filter leaves them out.
   if (f.priority) q = q.in("priority", f.priority.split(",")).not("status", "in", `(${FINISHED_STATUSES.join(",")})`);
   if (!f.status || f.status === "open") q = q.not("status", "in", "(published,done)");

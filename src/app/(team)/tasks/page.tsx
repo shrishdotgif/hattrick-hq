@@ -5,6 +5,7 @@ import { requireTeam, getMyClients, getTeam, getUserId, getJobRoles } from "@/li
 import { fetchTasks, readFilters } from "@/lib/queries";
 import { TaskFilters } from "@/components/task-filters";
 import { getTaskOptions } from "@/lib/fields";
+import { getWorkflow } from "@/lib/workflow-data";
 import { optionLabels } from "@/lib/field-setup";
 import { TaskTable } from "@/components/task-table";
 import { canReview, canSeeInternal } from "@/lib/permissions";
@@ -21,13 +22,14 @@ export async function generateMetadata({ searchParams }: PageProps<"/tasks">) {
 export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const f = readFilters(await searchParams);
   const meId = await getUserId();
-  const [me, tasks, clients, team, roles, options] = await Promise.all([
+  const [me, tasks, clients, team, roles, options, workflow] = await Promise.all([
     requireTeam(),
     fetchTasks(f, meId),
     getMyClients(),
     getTeam(),
     getJobRoles(),
     getTaskOptions(),
+    getWorkflow(),
   ]);
   // My tasks also lists my Internal & ops tracker tasks (when my role can see them).
   const ops = f.assignee === "me" && canSeeInternal(me.role) ? await fetchMyOpsTasks(meId, f) : [];
@@ -36,14 +38,15 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const reviews = reviewer ? await countMyReviews(meId, canSeeInternal(me.role)) : 0;
   const reviewView = f.assignee === "review-me" || f.assignee === "review-none";
   // Filter choices from every client shown (or the one picked).
-  const clientIds = new Set(f.client ? [f.client] : clients.map((c) => c.id));
+  const clientIds = new Set(f.client && f.client !== "clients" && f.client !== "internal" ? [f.client] : clients.map((c) => c.id));
+  const stageLabels = workflow.hiddenBuiltins.includes("stage") ? [] : optionLabels("stage", options, clientIds);
   return (
     <div className="space-y-5">
       <Suspense>
         <TasksSwitcher reviews={reviews} canReview={reviewer} />
       </Suspense>
       <div className="flex items-end justify-between gap-3">
-        <div>
+        <div className="max-md:flex max-md:w-full max-md:items-baseline max-md:justify-between max-md:gap-3">
           <h1 className="page-title">
             {f.assignee === "me" ? "My tasks" : f.assignee === "review-me" ? "Assigned to me for review" : f.assignee === "review-none" ? "Needs a reviewer" : "All tasks"}
           </h1>
@@ -51,7 +54,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
             {total} {total === 1 ? "task" : "tasks"}
           </p>
         </div>
-        <Link href={`/tasks/new${f.client ? `?client=${f.client}` : ""}`} className="btn">
+        <Link href={`/tasks/new${f.client ? `?client=${f.client}` : ""}`} className="btn max-md:hidden">
           <Plus className="h-4 w-4" /> New task
         </Link>
       </div>
@@ -87,6 +90,8 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
           clients={clients}
           team={team}
           roles={roles}
+          total={total}
+          stages={stageLabels}
           platforms={optionLabels("platform", options, clientIds)}
           tags={optionLabels("tag", options, clientIds)}
           campaigns={optionLabels("campaign", options, clientIds)}

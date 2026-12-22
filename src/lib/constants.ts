@@ -103,6 +103,7 @@ export const FIELD_TYPES: { value: import("./types").TaskFieldType; label: strin
 export const OPTION_KINDS: { value: import("./types").OptionKind; label: string; hint: string }[] = [
   { value: "platform", label: "Platforms", hint: "Where a post goes. A task can have several." },
   { value: "format", label: "Formats", hint: "Reel, carousel, story… One per task." },
+  { value: "stage", label: "Stages", hint: "The creative step a task is at, in order. One per task." },
   { value: "size", label: "Sizes", hint: "Aspect ratios to deliver. A task can have several." },
   { value: "tag", label: "Tags", hint: "Content pillars or themes. A task can have several." },
   { value: "category", label: "Internal categories", hint: "For Internal & ops tasks: Admin, Finance, Hiring… One per task." },

@@ -2,7 +2,7 @@
 
 Hattrick's task manager, content calendar and creative-review tool.
 
-- **Tasks**: assignee, role, priority, status, deadline, delivery date, publish date, platform, content type, brief and caption (with caption history).
+- **Tasks**: assignee, role, priority, status, creative stage (a list you can tailor per client), deadline, delivery date, publish date, platform, content type, brief and caption (with caption history).
 - **Task pop-up**: clicking a task in any list or calendar opens it over the page, like an Airtable expanded record. Press Esc or the back button to close it. Its link still opens as a full page.
 - **Views**: My tasks, All tasks with filters (client, assignee, role, priority, status, deadline), a home dashboard, a calendar for each client, and a combined calendar across clients. You can toggle the calendars between publish, delivery and deadline dates, and drag a task to another day to reschedule it.
 - **Comments**: each task has internal comments and a separate **client board**, both with `@mentions`. Mentions create in-app notifications and send an email. People also get an email when a task is assigned to them.
@@ -22,7 +22,7 @@ You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) a
 ### 1. Supabase (database and login)
 
 1. Create a project at [supabase.com](https://supabase.com). Pick the region closest to the team (for India, choose **Mumbai**).
-2. Open **SQL Editor** and run each file in [`supabase/migrations`](supabase/migrations) in order (`0001_init.sql`, then `0002…`, `0003…`, `0004_roles_permissions.sql`, `0005_task_fields.sql`, `0006_internal_tasks.sql`, `0007_client_fields.sql`, `0008_client_details.sql`, `0009_notification_settings_push.sql`, `0011_client_vault.sql`, `0012_profile_pictures.sql`, `0014_vault_folder_links.sql`, `0015_workspace_branding.sql`, `0016_reviews.sql`, `0017_document_deliverables.sql`): paste its contents and click **Run**. Each is safe to run again, for example after an update or if an earlier run stopped partway.
+2. Open **SQL Editor** and run each file in [`supabase/migrations`](supabase/migrations) in order (`0001_init.sql`, then `0002…`, `0003…`, `0004_roles_permissions.sql`, `0005_task_fields.sql`, `0006_internal_tasks.sql`, `0007_client_fields.sql`, `0008_client_details.sql`, `0009_notification_settings_push.sql`, `0011_client_vault.sql`, `0012_profile_pictures.sql`, `0014_vault_folder_links.sql`, `0015_workspace_branding.sql`, `0016_reviews.sql`, `0017_document_deliverables.sql`, `0020_creative_stages.sql`): paste its contents and click **Run**. Each is safe to run again, for example after an update or if an earlier run stopped partway.
 3. In the SQL editor, invite yourself as the first admin (you'll get the Admin role when you first sign in):
    ```sql
    insert into public.invites (email, app_role) values ('you@hattrick.in', 'admin');
