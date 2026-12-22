@@ -22,7 +22,7 @@ You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) a
 ### 1. Supabase (database and login)
 
 1. Create a project at [supabase.com](https://supabase.com). Pick the region closest to the team (for India, choose **Mumbai**).
-2. Open **SQL Editor** and run each file in [`supabase/migrations`](supabase/migrations) in order (`0001_init.sql`, then `0002…`, `0003…`, `0004_roles_permissions.sql`, `0005_task_fields.sql`, `0006_internal_tasks.sql`, `0007_client_fields.sql`, `0008_client_details.sql`, `0009_notification_settings_push.sql`, `0011_client_vault.sql`, `0012_profile_pictures.sql`, `0014_vault_folder_links.sql`, `0015_workspace_branding.sql`): paste its contents and click **Run**. Each is safe to run again, for example after an update or if an earlier run stopped partway.
+2. Open **SQL Editor** and run each file in [`supabase/migrations`](supabase/migrations) in order (`0001_init.sql`, then `0002…`, `0003…`, `0004_roles_permissions.sql`, `0005_task_fields.sql`, `0006_internal_tasks.sql`, `0007_client_fields.sql`, `0008_client_details.sql`, `0009_notification_settings_push.sql`, `0011_client_vault.sql`, `0012_profile_pictures.sql`, `0014_vault_folder_links.sql`, `0015_workspace_branding.sql`, `0016_reviews.sql`, `0017_document_deliverables.sql`): paste its contents and click **Run**. Each is safe to run again, for example after an update or if an earlier run stopped partway.
 3. In the SQL editor, invite yourself as the first admin (you'll get the Admin role when you first sign in):
    ```sql
    insert into public.invites (email, app_role) values ('you@hattrick.in', 'admin');
@@ -38,7 +38,7 @@ You'll need free accounts on **Supabase**, **Vercel**, **Cloudflare** (for R2) a
 6. **Authentication → Emails → SMTP Settings**: turn on custom SMTP so client sign-in links actually get delivered. Supabase's built-in mailer is only for testing. With Resend, use host `smtp.resend.com`, port `465`, username `resend`, and your Resend API key as the password.
 7. From **Project Settings → API**, copy the Project URL and the anon/publishable key.
 
-### 2. Cloudflare R2 (images and videos)
+### 2. Cloudflare R2 (images, videos, PDFs and files)
 
 1. In the Cloudflare dashboard, go to **R2 → Create bucket**, for example `hattrick-assets`, and keep it private.
 2. Under **R2 → Manage API tokens → Create token**, choose *Object Read & Write* scoped to that bucket. Copy the Access Key ID, Secret Access Key and the S3 endpoint (`https://<account-id>.r2.cloudflarestorage.com`).

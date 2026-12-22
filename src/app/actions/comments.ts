@@ -16,6 +16,7 @@ export type NewComment = {
   parent_id?: string | null;
   timecode?: number | null;
   frame?: number | null;
+  page?: number | null;
   pos_x?: number | null;
   pos_y?: number | null;
   drawing?: Stroke[] | null;
@@ -38,6 +39,7 @@ export async function addComment(input: NewComment) {
       parent_id: input.parent_id ?? null,
       timecode: input.timecode ?? null,
       frame: input.frame ?? null,
+      ...(input.page ? { page: Math.max(1, Math.round(input.page)) } : {}),
       pos_x: input.pos_x ?? null,
       pos_y: input.pos_y ?? null,
       drawing: input.drawing && input.drawing.length ? input.drawing : null,

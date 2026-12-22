@@ -185,7 +185,7 @@ export async function PortalPost({
             </div>
             <div className="p-5">
               <AssetGrid assets={assets} hrefBase={`${homeHref}/posts/${task.id}/assets/`} commentCounts={commentCounts} />
-              {assets.length > 0 && <p className="mt-3 text-xs text-zinc-500">Open an image or video to leave feedback on a specific spot or frame.</p>}
+              {assets.length > 0 && <p className="mt-3 text-xs text-zinc-500">Open a file to leave feedback on a specific spot, frame or page.</p>}
             </div>
           </section>
           <CaptionCard

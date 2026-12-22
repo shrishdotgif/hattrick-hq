@@ -8,12 +8,20 @@ import { headers } from "next/headers";
 import { signUpload, storageConfigured, deleteObject, explainUploadFailure } from "@/lib/storage";
 
 const MAX_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB
+const MAX_DOC_BYTES = 200 * 1024 * 1024; // 200 MB for PDFs
+
+/** Some phones report no type for a PDF, so the name counts too. */
+const isPdf = (mime: string, filename = "") => mime === "application/pdf" || (!mime && /\.pdf$/i.test(filename));
+const kindOf = (mime: string, filename = ""): "image" | "video" | "document" | null =>
+  isPdf(mime, filename) ? "document" : mime.startsWith("video/") ? "video" : mime.startsWith("image/") ? "image" : null;
 
 export async function requestUpload(input: { taskId: string; filename: string; mime: string; size: number }) {
   const me = await getMe();
   if (me.kind !== "team") return { error: "Only the team can upload" };
   if (!storageConfigured()) return { error: "File storage is not configured yet (see README: Cloudflare R2)" };
-  if (!/^(image|video)\//.test(input.mime)) return { error: "Only images and videos are supported" };
+  const kind = kindOf(input.mime, input.filename);
+  if (!kind) return { error: "Only images, videos and PDFs can be deliverables. Put other files under Files & links." };
+  if (kind === "document" && input.size > MAX_DOC_BYTES) return { error: "PDF is larger than 200 MB" };
   if (input.size > MAX_BYTES) return { error: "File is larger than 5 GB" };
   const supabase = await createClient();
   const { data: task } = await supabase.from("tasks").select("id").eq("id", input.taskId).single();
@@ -45,18 +53,30 @@ export async function finalizeUpload(input: {
   mime: string;
   size: number;
   fps?: number;
+  /** PDFs: number of pages and the picture of page 1 uploaded beside the file. */
+  pageCount?: number | null;
+  thumbKey?: string | null;
 }) {
   const me = await getMe();
-  if (!input.key.startsWith(`tasks/${input.taskId}/`)) return { error: "Invalid upload" };
+  const prefix = `tasks/${input.taskId}/`;
+  if (!input.key.startsWith(prefix) || (input.thumbKey && !input.thumbKey.startsWith(prefix))) return { error: "Invalid upload" };
+  const kind = kindOf(input.mime, input.key);
+  if (!kind) return { error: "Only images, videos and PDFs can be deliverables" };
+  const mime = kind === "document" ? "application/pdf" : input.mime;
   const supabase = await createClient();
   let assetId = input.assetId ?? null;
+  if (assetId) {
+    const { data: existing } = await supabase.from("assets").select("kind").eq("id", assetId).single();
+    if (existing && (existing.kind === "document") !== (kind === "document"))
+      return { error: existing.kind === "document" ? "A new version of a PDF must be a PDF" : "A PDF can't be a new version of an image or video. Upload it as its own deliverable." };
+  }
   if (!assetId) {
     const { data: asset, error } = await supabase
       .from("assets")
       .insert({
         task_id: input.taskId,
         title: input.title || "Untitled",
-        kind: input.mime.startsWith("video/") ? "video" : "image",
+        kind,
         created_by: me.id,
       })
       .select("id")
@@ -78,9 +98,10 @@ export async function finalizeUpload(input: {
     asset_id: assetId,
     version: (last?.version ?? 0) + 1,
     storage_key: input.key,
-    mime: input.mime,
+    mime,
     size_bytes: input.size,
     fps: input.fps && input.fps > 0 ? input.fps : 30,
+    ...(kind === "document" ? { page_count: input.pageCount && input.pageCount > 0 ? Math.round(input.pageCount) : null, thumb_key: input.thumbKey ?? null } : {}),
     created_by: me.id,
   });
   if (error) return { error: error.message };
@@ -122,11 +143,12 @@ export async function renameAsset(assetId: string, title: string) {
 
 export async function deleteAsset(assetId: string) {
   const supabase = await createClient();
-  const { data: versions } = await supabase.from("asset_versions").select("storage_key").eq("asset_id", assetId);
+  const { data: versions } = await supabase.from("asset_versions").select("storage_key, thumb_key").eq("asset_id", assetId);
   const { error, count } = await supabase.from("assets").delete({ count: "exact" }).eq("id", assetId);
   if (error) return { error: error.message };
   if (count && versions) {
-    await Promise.allSettled(versions.map((v) => deleteObject(v.storage_key)));
+    const keys = versions.flatMap((v) => [v.storage_key, v.thumb_key].filter((k): k is string => !!k));
+    await Promise.allSettled(keys.map((k) => deleteObject(k)));
   }
   revalidatePath("/", "layout");
   return { ok: true };

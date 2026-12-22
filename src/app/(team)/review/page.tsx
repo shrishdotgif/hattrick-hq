@@ -246,9 +246,14 @@ function Thumb({ i }: { i: ReviewItem }) {
   return (
     <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-zinc-100 text-zinc-400 ring-1 ring-zinc-200/70">
       {i.thumb ? (
-        i.thumb.kind === "image" ? (
+        i.thumb.kind !== "video" ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={`/api/media/${i.thumb.versionId}`} alt="" className="h-full w-full object-cover" loading="lazy" />
+          <img
+            src={`/api/media/${i.thumb.versionId}${i.thumb.kind === "document" ? "?thumb=1" : ""}`}
+            alt=""
+            className={`h-full w-full ${i.thumb.kind === "document" ? "bg-white object-contain" : "object-cover"}`}
+            loading="lazy"
+          />
         ) : (
           <>
             <video src={`/api/media/${i.thumb.versionId}#t=0.5`} className="h-full w-full object-cover" preload="metadata" muted />

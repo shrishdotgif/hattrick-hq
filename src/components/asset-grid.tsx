@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ImageIcon, MessageCircle, Play } from "lucide-react";
+import { FileText, ImageIcon, MessageCircle, Play } from "lucide-react";
 import type { Asset, AssetVersion } from "@/lib/types";
 
 const STATUS: Record<string, { label: string; cls: string; dot: string }> = {
@@ -43,7 +43,9 @@ export function AssetGrid({
         >
           <div className="relative aspect-square overflow-hidden bg-zinc-100">
             {a.latest &&
-              (a.kind === "image" ? (
+              (a.kind === "document" ? (
+                <DocumentCover versionId={a.latest.id} hasCover={!!a.latest.thumb_key} title={a.title} />
+              ) : a.kind === "image" ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={`/api/media/${a.latest.id}`} alt={a.title} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" loading="lazy" />
               ) : (
@@ -52,6 +54,11 @@ export function AssetGrid({
             <div className="absolute left-2 top-2 flex gap-1">
               <AssetStatusChip status={a.status} />
             </div>
+            {a.kind === "document" && (
+              <span className="absolute bottom-2 right-2 rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-xs">
+                PDF{a.latest?.page_count ? ` · ${a.latest.page_count} ${a.latest.page_count === 1 ? "page" : "pages"}` : ""}
+              </span>
+            )}
             {a.kind === "video" && (
               <span className="absolute inset-0 grid place-items-center">
                 <span className="grid h-10 w-10 place-items-center rounded-full bg-black/50 text-white ring-1 ring-white/30 backdrop-blur transition group-hover:scale-110 group-hover:bg-black/60">
@@ -71,6 +78,27 @@ export function AssetGrid({
           </div>
         </Link>
       ))}
+    </div>
+  );
+}
+
+/** A PDF's tile: page 1 on a sheet, or a plain file icon when there's no picture of it. */
+function DocumentCover({ versionId, hasCover, title }: { versionId: string; hasCover: boolean; title: string }) {
+  return (
+    <div className="grid h-full w-full place-items-center bg-zinc-100 p-5 transition duration-300 group-hover:scale-[1.03]">
+      {hasCover ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={`/api/media/${versionId}?thumb=1`}
+          alt={title}
+          className="max-h-full max-w-full rounded-sm bg-white object-contain shadow-[0_6px_18px_-6px_rgb(16_24_40/0.35)] ring-1 ring-black/5"
+          loading="lazy"
+        />
+      ) : (
+        <span className="grid h-16 w-14 place-items-center rounded-md bg-white text-rose-600 shadow-xs ring-1 ring-zinc-200">
+          <FileText className="h-7 w-7" />
+        </span>
+      )}
     </div>
   );
 }
