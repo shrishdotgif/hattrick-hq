@@ -11,7 +11,8 @@ export async function GET(req: Request, ctx: RouteContext<"/api/media/[versionId
   const supabase = await createClient();
   const { data: v } = await supabase
     .from("asset_versions")
-    .select("storage_key, mime, thumb_key, version, assets(title)")
+    // "*" rather than naming thumb_key, so this keeps working before 0017 has been run.
+    .select("*, assets(title)")
     .eq("id", versionId)
     .single();
   if (!v) return new NextResponse("Not found", { status: 404 });
