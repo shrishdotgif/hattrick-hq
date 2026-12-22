@@ -61,7 +61,7 @@ export function Modal({ children, fullPageHref }: { children: React.ReactNode; f
             </button>
           </div>
         </div>
-        <div className="overflow-y-auto p-4 sm:p-6">{children}</div>
+        <div className="overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6">{children}</div>
       </div>
     </div>
   );

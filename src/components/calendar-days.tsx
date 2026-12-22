@@ -92,7 +92,7 @@ export function MarkDaysDialog({ draft, onClose }: { draft: MarkDraft; onClose: 
         role="dialog"
         aria-modal="true"
         aria-labelledby="mark-days-title"
-        className="max-h-[94vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-2xl bg-white p-6 shadow-pop ring-1 ring-zinc-900/5 sm:rounded-2xl"
+        className="max-h-[94vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-2xl bg-white p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-pop ring-1 ring-zinc-900/5 sm:rounded-2xl"
         onSubmit={(e) => {
           e.preventDefault();
           run(() => markDays(form));

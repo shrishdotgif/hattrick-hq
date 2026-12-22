@@ -19,7 +19,8 @@ export type BrandingValues = {
 };
 
 const DEFAULT_NAME = "Hattrick HQ";
-const FAVICON_SIZE = 128;
+// Large enough to stay sharp as the phone home-screen icon too.
+const FAVICON_SIZE = 256;
 
 /**
  * Turns a picked picture into a square, transparent PNG tab icon (ICO and SVG files go up as they are),
@@ -215,7 +216,7 @@ export function BrandingSettings({ branding }: { branding: BrandingValues }) {
         <section className="card space-y-4 p-5">
           <div>
             <h2 className="text-sm font-semibold text-zinc-900">Browser tab icon</h2>
-            <p className="mt-0.5 text-sm text-zinc-500">The favicon shown in browser tabs, bookmarks and history.</p>
+            <p className="mt-0.5 text-sm text-zinc-500">The favicon shown in browser tabs, bookmarks and history, and the app icon on phones. Without one, phones use the logo.</p>
           </div>
           <div className="flex items-center gap-4">
             <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border border-zinc-200 bg-zinc-50">
@@ -241,7 +242,7 @@ export function BrandingSettings({ branding }: { branding: BrandingValues }) {
                   </button>
                 )}
               </div>
-              <p className="text-xs text-zinc-500">A square PNG, ICO or SVG. Pictures are fitted into a 128 × 128 square.</p>
+              <p className="text-xs text-zinc-500">A square PNG, ICO or SVG. Pictures are fitted into a square.</p>
             </div>
             <input
               ref={faviconInput}
