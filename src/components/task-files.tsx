@@ -227,7 +227,7 @@ function FileList({
             >
               <span className="line-clamp-2 font-medium text-zinc-900 [overflow-wrap:anywhere] hover:underline">{f.name}</span>
               <span className="block text-xs text-zinc-500">
-                {f.from_client && <ClientAdded />}
+                {f.from_client && <ClientAdded />}{" "}
                 <span className="whitespace-nowrap">{fmtSize(f.size_bytes)}</span>
                 {f.from_client && names[f.created_by ?? ""] && <span className="block truncate">{names[f.created_by ?? ""]}</span>}
               </span>
