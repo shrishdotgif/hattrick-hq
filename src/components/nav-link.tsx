@@ -30,6 +30,16 @@ export function NavLink({ href, children, exact }: { href: string; children: Rea
   );
 }
 
+/** Client portal header link. On phones only the icon shows. */
+export function PortalLink({ href, label, exact, children }: { href: string; label: string; exact?: boolean; children: React.ReactNode }) {
+  const active = useActive(href, exact);
+  return (
+    <Link href={href} aria-label={label} aria-current={active ? "page" : undefined} className={`btn-ghost [&>svg]:h-4 [&>svg]:w-4 ${active ? "bg-zinc-100 !text-zinc-900" : ""}`}>
+      {children} <span className="hidden sm:inline">{label}</span>
+    </Link>
+  );
+}
+
 /** Bottom tab bar item on phones. */
 export function TabLink({
   href,

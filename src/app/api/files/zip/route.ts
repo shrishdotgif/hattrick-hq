@@ -13,7 +13,7 @@ type Entry = { path: string; key: string; at?: string | null } | { path: string;
 // Files are fetched from storage one at a time and streamed straight into the zip, nothing is held in memory.
 //   ?folder=<vault folder id>                     the folder and everything below it, sub-folders kept
 //   ?task=<task id>&section=client|attachment     the task's files in that section, linked vault files and folders included
-// Team only: RLS hides task files and the vault from everyone else, who get "Not found".
+// RLS decides what goes in: a client only gets folders and files that are open to them.
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const supabase = await createClient();

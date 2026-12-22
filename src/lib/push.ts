@@ -52,6 +52,8 @@ function text(j: Job) {
       return { title: j.message || `${who} reviewed ${task}`, body: `From ${who}` };
     case "client_comment":
       return { title: `${who} commented on ${task}`, body: plainBody(j.message ?? "") };
+    case "client_files":
+      return { title: `${who} added files to ${task}`, body: j.message ?? "" };
     case "client_decision":
       return { title: j.message || `${who} responded on ${task}`, body: `From ${who}` };
     default:

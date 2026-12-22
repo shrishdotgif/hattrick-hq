@@ -2,7 +2,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
-import { getTeam, getUserId } from "@/lib/auth";
+import { displayName, getTeam, getUserId } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { splitForClient } from "@/lib/vault-share";
+import { PortalFiles, PostFiles } from "@/components/portal-files";
 import { fetchTasks, fetchTasksInRange } from "@/lib/queries";
 import { loadAsset, loadTask, mergePeople } from "@/lib/task-data";
 import { monthRange } from "@/lib/calendar";
@@ -16,7 +19,7 @@ import { ClientDecision } from "@/components/client-decision";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { fmtDate } from "@/lib/dates";
 import { ArrowLeft, ArrowRight, CalendarClock, CheckCircle2, EyeOff, Images, MessageSquare } from "lucide-react";
-import type { Comment, Profile } from "@/lib/types";
+import type { Client, Comment, Profile, VaultFile, VaultFolder } from "@/lib/types";
 
 /*
  * What a client sees in the portal. The real portal relies on the database (RLS) to
@@ -140,6 +143,8 @@ export async function PortalPost({
   // Pin counts on the thumbnails must not count internal notes either.
   const commentCounts = preview ? data.clientCommentCounts : data.commentCounts;
   const people = mergePeople(team, clientPeople);
+  const files = data.files.filter((f) => f.from_client);
+  const names = await namesOf(files.map((f) => f.created_by));
   return (
     <div className="space-y-6">
       {preview && !task.client_visible && (
@@ -188,6 +193,15 @@ export async function PortalPost({
               {assets.length > 0 && <p className="mt-3 text-xs text-zinc-500">Open a file to leave feedback on a specific spot, frame or page.</p>}
             </div>
           </section>
+          <PostFiles
+            taskId={task.id}
+            clientName={task.client?.name ?? "Your"}
+            files={files}
+            names={names}
+            meId={preview ? "" : me.id}
+            open={!["scheduled", "published"].includes(task.status)}
+            preview={!!preview || me.kind !== "client"}
+          />
           <CaptionCard
             taskId={task.id}
             caption={task.caption}
@@ -215,6 +229,58 @@ export async function PortalPost({
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+/** Display names by id. A client can look up colleagues on the same client; anyone else is left out. */
+async function namesOf(ids: (string | null)[]) {
+  const unique = [...new Set(ids.filter((x): x is string => !!x))];
+  if (!unique.length) return {};
+  const supabase = await createClient();
+  const { data } = await supabase.from("profiles").select("id,full_name,email").in("id", unique);
+  return Object.fromEntries((data ?? []).map((p) => [p.id as string, displayName(p)]));
+}
+
+/** The client's Files page: what their side uploaded, and what the team shared from the vault. */
+export async function PortalFilesPage({
+  clients,
+  selected,
+  meId,
+  preview = false,
+}: {
+  clients: Pick<Client, "id" | "name">[];
+  /** Which client to show, for people on more than one. */
+  selected?: string;
+  meId: string;
+  preview?: boolean;
+}) {
+  const client = clients.find((c) => c.id === selected) ?? clients[0];
+  if (!client) return <p className="text-sm text-zinc-500">Nothing here yet.</p>;
+  const supabase = await createClient();
+  const [{ data: folders }, { data: files }] = await Promise.all([
+    supabase.from("client_folders").select("*").eq("client_id", client.id).order("name"),
+    supabase.from("client_files").select("*").eq("client_id", client.id).order("name"),
+  ]);
+  // The database already hides the rest from a client; the team's preview needs the same filter here.
+  const { uploads, shared } = splitForClient((folders ?? []) as VaultFolder[], (files ?? []) as VaultFile[]);
+  const names = await namesOf(uploads.files.filter((f) => f.from_client).map((f) => f.created_by));
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="page-title">Files</h1>
+        <p className="page-subtitle">Send files to the Hattrick team, and find what they&apos;ve shared with you.</p>
+      </div>
+      {clients.length > 1 && (
+        <div className="seg max-w-full overflow-x-auto">
+          {clients.map((c) => (
+            <Link key={c.id} href={`/portal/files?client=${c.id}`} data-active={c.id === client.id} className="seg-item">
+              {c.name}
+            </Link>
+          ))}
+        </div>
+      )}
+      <PortalFiles key={client.id} clientId={client.id} clientName={client.name} uploads={uploads} shared={shared} names={names} meId={meId} preview={preview} />
     </div>
   );
 }

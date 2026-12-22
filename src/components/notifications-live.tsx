@@ -29,6 +29,8 @@ function words(n: Notification, who: string, task: string): Omit<Toast, "id"> {
       return { title: n.message || `${who} reviewed ${task}`, body: `From ${who}` };
     case "client_comment":
       return { title: `${who} commented on ${task}`, body };
+    case "client_files":
+      return { title: `${who} added files to ${task}`, body: n.message ?? "" };
     case "client_decision":
       return { title: `${who} responded on ${task}`, body };
     default:
@@ -82,7 +84,9 @@ export function NotificationsLive({
               ? supabase.from("tasks").select("title").eq("id", n.task_id).maybeSingle()
               : n.ops_task_id
                 ? supabase.from("ops_tasks").select("title").eq("id", n.ops_task_id).maybeSingle()
-                : Promise.resolve({ data: null }),
+                : n.client_id
+                  ? supabase.from("clients").select("title:name").eq("id", n.client_id).maybeSingle()
+                  : Promise.resolve({ data: null }),
           ]);
           const who = actor?.full_name || actor?.email?.split("@")[0] || "Someone";
           const toast = { id: n.id, ...words(n, who, task?.title ?? "a task") };

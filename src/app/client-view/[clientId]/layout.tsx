@@ -2,8 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireTeam, displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { ArrowLeft, Bell, CalendarDays, Eye, LogOut } from "lucide-react";
+import { ArrowLeft, Bell, CalendarDays, Eye, FolderOpen, LogOut } from "lucide-react";
 import { ClientAvatar } from "@/components/badges";
+import { PortalLink } from "@/components/nav-link";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import type { Profile } from "@/lib/types";
 
@@ -55,9 +56,12 @@ export default async function ClientViewLayout({ children, params }: LayoutProps
             </span>
           </Link>
           <nav className="ml-auto flex items-center gap-0.5 text-sm">
-            <Link href={`/client-view/${clientId}`} className="btn-ghost">
-              <CalendarDays className="h-4 w-4" /> <span className="hidden sm:inline">Calendar</span>
-            </Link>
+            <PortalLink href={`/client-view/${clientId}`} label="Calendar" exact>
+              <CalendarDays />
+            </PortalLink>
+            <PortalLink href={`/client-view/${clientId}/files`} label="Files">
+              <FolderOpen />
+            </PortalLink>
             <span className="btn-ghost cursor-default opacity-50">
               <Bell className="h-4 w-4" /> <span className="hidden sm:inline">Notifications</span>
             </span>
